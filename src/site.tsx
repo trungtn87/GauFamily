@@ -19,7 +19,7 @@ function fetchView(path: (url: URL, params: LoaderFunctionArgs["params"]) => str
 }
 
 function NotFound() {
-  return <main className="wrap narrow"><div className="panel"><h1>Không tìm thấy trang</h1>
+  return <main className="wrap narrow"><div className="panel"><h1>Trang này không còn khả dụng</h1>
     <Link className="secondary" href="/">Về trang chủ</Link></div></main>;
 }
 
@@ -49,8 +49,12 @@ const router = createBrowserRouter([{
   children: [{
     errorElement: <RouteError />,
     children: [
-      { index: true, loader: async (args) => homeData(await albums(args)), lazy: page(() => import("./app/(home)/page")) },
-      { path: "album", loader: albums, lazy: page(() => import("./app/album/page")) },
+      { index: true, loader: async (args) => {
+        const data=homeData(await albums(args));
+        return data.hero?data:{...data,authorized:(await fetchView(()=>"/api/auth/session")(args)).authenticated}
+      }, lazy: page(() => import("./app/(home)/page")) },
+      { path: "album", loader: albums,
+        shouldRevalidate:({currentUrl,nextUrl,defaultShouldRevalidate})=>currentUrl.search!==nextUrl.search?false:defaultShouldRevalidate, lazy: page(() => import("./app/album/page")) },
       { path: "album/:id", loader: fetchView((_, p) => `/api/view/albums/${encodeURIComponent(p.id!)}`), lazy: page(() => import("./app/album/[id]/page")) },
       { path: "ban-do", loader: fetchView(() => "/api/view/places"), lazy: page(() => import("./app/ban-do/page")) },
       { path: "dong-thoi-gian", loader: fetchView(() => "/api/view/milestones"), lazy: page(() => import("./app/dong-thoi-gian/page")) },
