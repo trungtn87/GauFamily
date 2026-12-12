@@ -79,7 +79,8 @@ export async function POST(request: Request) {
        WHERE EXISTS (SELECT 1 FROM users WHERE id=?1 AND google_sub IS NOT NULL AND family_access_status='approved')
          AND EXISTS (SELECT 1 FROM family_albums WHERE id=?4 AND archived_at IS NULL)
          AND (?7 IS NULL OR EXISTS (
-           SELECT 1 FROM family_contribution_batches WHERE user_id=?1 AND request_id=?7 AND album_id=?4
+           SELECT 1 FROM family_contribution_batches b JOIN family_albums a ON a.id=b.album_id
+           WHERE user_id=?1 AND request_id=?7 AND album_id=?4 AND (expected_audience IS NULL OR expected_audience=a.audience)
          ))
        ON CONFLICT(user_id,request_id) DO NOTHING
        RETURNING photo_id,album_id,object_key,sha256,state`,
@@ -106,7 +107,7 @@ export async function POST(request: Request) {
       sha256: digest,
       httpMetadata: { contentType: "image/webp" },
     });
-    const title = String(data.get("title") || "").trim().slice(0, 150) || file.name.replace(/\.[^.]+$/, "").slice(0, 150);
+    const title = String(data.get("title") || "").trim().slice(0, 150);
     const caption = String(data.get("caption") || "").trim().slice(0, 2000);
     const [, commit] = await db().batch([
       statement(
@@ -116,7 +117,7 @@ export async function POST(request: Request) {
          JOIN users u ON u.id=i.user_id AND u.google_sub IS NOT NULL AND u.family_access_status='approved'
          JOIN family_albums a ON a.id=i.album_id AND a.archived_at IS NULL
          LEFT JOIN family_contribution_batches b ON b.user_id=i.user_id AND b.album_id=i.album_id AND b.request_id=?7
-         WHERE i.user_id=?8 AND i.request_id=?9 AND i.state='pending' AND (?7 IS NULL OR b.request_id IS NOT NULL)`,
+         WHERE i.user_id=?8 AND i.request_id=?9 AND i.state='pending' AND (?7 IS NULL OR (b.request_id IS NOT NULL AND (b.expected_audience IS NULL OR b.expected_audience=a.audience)))`,
         [file.size, caption, dimensions.width, dimensions.height, takenOn, title, batchId, user.id, uploadId],
       ),
       statement(

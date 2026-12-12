@@ -1,11 +1,13 @@
 // Pure input validation shared by the contribution API and unit tests.
 export type Existing = { mode: "existing"; id: string };
-export type NewAlbum = { mode: "new"; title: string; description: string; event_date: string | null };
+export type Audience = "family" | "public";
+export const isAudience = (value:unknown):value is Audience => value==="public" || value==="family";
+export type NewAlbum = { audience:Audience; mode: "new"; title: string; description: string; event_date: string | null };
 export type NewPlace = { mode: "new"; title: string; latitude: number; longitude: number; visited_on: string | null };
 export type NewMilestone = { mode: "new"; title: string; details: string; event_date: string };
 export type MemoryContribution = {
   request_id: string;
-  album: Existing | NewAlbum;
+  album: (Existing & {audience?:Audience}) | NewAlbum;
   place: { mode: "none" } | Existing | NewPlace;
   milestone: { mode: "none" } | Existing | NewMilestone;
 };
@@ -33,15 +35,16 @@ export function parseMemoryContribution(value: unknown): { data: MemoryContribut
   const a = object(body.album);
   if (!a || (a.mode !== "existing" && a.mode !== "new")) return { error: "Hãy chọn hoặc tạo album" };
   let album: MemoryContribution["album"];
+  if (a.audience!==undefined && !isAudience(a.audience)) return {error:"Quyền xem không hợp lệ"};
   if (a.mode === "existing") {
     if (!isUuid(a.id)) return { error: "Album không hợp lệ" };
-    album = { mode: "existing", id: a.id };
+    album = { mode: "existing", id: a.id, audience:a.audience };
   } else {
     const title = limitedText(a.title, 150, true);
     const description = limitedText(a.description ?? "", 2000, false);
     const event_date = optionalDate(a.event_date);
     if (title === null || description === null || event_date === undefined) return { error: "Tên, mô tả hoặc ngày album không hợp lệ" };
-    album = { mode: "new", title, description, event_date };
+    album = { mode: "new", audience:a.audience ?? "family", title, description, event_date };
   }
   const p = object(body.place) ?? { mode: "none" };
   let place: MemoryContribution["place"];

@@ -1,13 +1,16 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 
-function database() {
+const dir = new URL("../d1/migrations/", import.meta.url);
+const migrations = readdirSync(dir).filter(name=>name.endsWith(".sql")).sort();
+function migrate(db, names) {
+  for (const name of names) db.exec(readFileSync(new URL(name,dir),"utf8"));
+}
+function database(limit) {
   const db = new DatabaseSync(":memory:");
-  for (const name of ["0001_family", "0002_runtime_guards"]) {
-    db.exec(readFileSync(new URL(`../d1/migrations/${name}.sql`, import.meta.url), "utf8"));
-  }
+  migrate(db,migrations.slice(0,limit));
   db.exec(`INSERT INTO users(id,google_sub,family_access_status) VALUES ('u','oauth-user','approved');
     INSERT INTO family_albums(id,title) VALUES ('a','Album');`);
   return db;
@@ -38,4 +41,19 @@ test("a conflicting contribution rolls back the new album instead of duplicating
     COMMIT;`), /UNIQUE/);
   db.exec("ROLLBACK");
   assert.equal(db.prepare("SELECT count(*) AS n FROM family_albums").get().n, 1);
+});
+
+test("0002 upgrade keeps legacy albums, archived dates and photo bytes, new albums default to family", t => {
+  const db=database(2);
+  t.after(()=>db.close());
+  db.exec(`INSERT INTO family_albums(id,title,archived_at) VALUES('b','Old','2026-01-01');
+    INSERT INTO family_photos(id,album_id,uploaded_by,object_key,sha256,byte_length,width,height)
+    VALUES('p','b','u','legacy','${'a'.repeat(64)}',10,1,1)`);
+  migrate(db,migrations.slice(2));
+  db.exec("INSERT INTO family_albums(id,title) VALUES ('c','New')");
+  assert.deepEqual(db.prepare("SELECT audience FROM family_albums ORDER BY id").all().map(r=>r.audience),["public","public","family"]);
+  assert.equal(db.prepare("SELECT archived_at FROM family_albums WHERE id='b'").get().archived_at,"2026-01-01");
+  assert.equal(db.prepare("SELECT object_key FROM family_photos").get().object_key,"legacy");
+  assert.throws(()=>db.exec("UPDATE family_albums SET audience='invalid'"),/CHECK/);
+  assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(),[]);
 });

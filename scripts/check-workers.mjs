@@ -178,7 +178,7 @@ async function checkWrites(runBrowser) {
 
   const batch = randomUUID();
   const contribution = {
-    request_id: batch, album: { mode: "new", title: "Fixture album" },
+    request_id: batch, album: { mode: "new", title: "Fixture album", audience:"public" },
     place: { mode: "new", title: "Fixture journey", latitude: 22.67, longitude: 106.26 },
     milestone: { mode: "new", title: "Fixture milestone", event_date: "2026-12-03" },
   };

@@ -1,3 +1,4 @@
+import {canViewFamily,visibleRows} from "@/lib/access";
 import { query } from "@/lib/db";
 import {getCurrentUser} from "@/lib/user-auth";
 import {isUuid} from "@/lib/family-contribution";
@@ -6,13 +7,14 @@ const fail=(error:string,status:number)=>Response.json({error},{status,headers:{
 export async function GET(request:Request, params: {id:string}) {
   const {id}=params;
   if(!isUuid(id))return fail("Ảnh không hợp lệ",400);
-  const photos=await query("SELECT p.id FROM family_photos p JOIN family_albums a ON a.id=p.album_id WHERE p.id=?1 AND p.status='approved' AND a.archived_at IS NULL",[id]);
+  const scope=visibleRows(await canViewFamily(request));
+  const photos=await query(scope+" SELECT id FROM photos WHERE id=?1",[id]);
   if(!photos.length)return fail("Không tìm thấy ảnh",404);
   const rows=await query(
-    `SELECT c.id,c.body,c.created_at,c.user_id AS author_id,
+    `${scope} SELECT c.id,c.body,c.created_at,c.user_id AS author_id,
        COALESCE(u.display_name,'Thành viên gia đình') AS author_name
        FROM family_photo_comments c LEFT JOIN users u ON u.id=c.user_id
-       WHERE c.photo_id=?1 ORDER BY c.created_at ASC,c.id ASC LIMIT 500`,[id]
+       WHERE c.photo_id=?1 AND EXISTS(SELECT 1 FROM photos WHERE id=?1) ORDER BY c.created_at ASC,c.id ASC LIMIT 500`,[id]
   );
   return Response.json({comments:rows},{headers:{"Cache-Control":"no-store"}});
 }
@@ -31,6 +33,7 @@ export async function POST(request:Request, params: {id:string}) {
        SELECT p.id,?2,?3 FROM family_photos p
        JOIN family_albums a ON a.id=p.album_id
        WHERE p.id=?1 AND p.status='approved' AND a.archived_at IS NULL
+         AND EXISTS(SELECT 1 FROM users WHERE id=?2 AND family_access_status='approved')
        RETURNING id,body,created_at`,[id,user.id,body]
   );
   if(!rows.length)return fail("Không tìm thấy ảnh",404);

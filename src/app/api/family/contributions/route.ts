@@ -37,8 +37,8 @@ export async function POST(request: Request) {
     const writes = [];
 
     if (album.mode === "new") {
-      writes.push(statement("INSERT INTO family_albums(id,title,description,event_date,created_by) VALUES (?1,?2,?3,?4,?5)",
-        [albumId, album.title, album.description, album.event_date, user.id]));
+      writes.push(statement("INSERT INTO family_albums(id,title,description,event_date,created_by,audience) VALUES (?1,?2,?3,?4,?5,?6)",
+        [albumId, album.title, album.description, album.event_date, user.id, album.audience]));
     }
     if (place.mode === "new") {
       writes.push(statement("INSERT INTO family_places(id,title,latitude,longitude,visited_on,album_id,created_by) VALUES (?1,?2,?3,?4,?5,?6,?7)",
@@ -53,8 +53,9 @@ export async function POST(request: Request) {
       statement(
         `INSERT INTO family_write_assertion(ok)
          SELECT EXISTS(SELECT 1 FROM users WHERE id=?1 AND google_sub IS NOT NULL AND family_access_status='approved')
-           AND EXISTS(SELECT 1 FROM family_albums WHERE id=?2 AND archived_at IS NULL)`,
-        [user.id, albumId],
+           AND EXISTS(SELECT 1 FROM family_albums WHERE id=?2 AND archived_at IS NULL AND (?3 IS NULL OR audience=?3))
+           AND (?4 IS NULL OR EXISTS(SELECT 1 FROM family_places WHERE id=?4 AND visibility=1 AND kind='memory' AND archived_at IS NULL))`,
+        [user.id, albumId, album.audience??null,placeId],
       ),
       statement("DELETE FROM family_write_assertion"),
     );
@@ -62,7 +63,7 @@ export async function POST(request: Request) {
     // A competing retry can commit first. The unique batch key rolls back every
     // write in the losing D1 batch and the response returns the committed links.
     writes.push(statement(
-      "INSERT INTO family_contribution_batches(user_id,request_id,album_id,place_id,milestone_id) VALUES (?1,?2,?3,?4,?5)",
+      "INSERT INTO family_contribution_batches(user_id,request_id,album_id,place_id,milestone_id,expected_audience) SELECT ?1,?2,?3,?4,?5,audience FROM family_albums WHERE id=?3",
       [user.id, request_id, albumId, placeId, milestoneId],
     ));
     if (placeId) {
@@ -80,7 +81,11 @@ export async function POST(request: Request) {
       if (album.mode === "existing" && !(await query("SELECT id FROM family_albums WHERE id=?1 AND archived_at IS NULL", [album.id])).length) {
         return fail("Album không tồn tại hoặc đã lưu trữ", 404);
       }
-      if (place.mode === "existing" && !(await query("SELECT id FROM family_places WHERE id=?1", [place.id])).length) {
+      if (album.mode==="existing" && album.audience) {
+        const [row]=await query("SELECT audience FROM family_albums WHERE id=?1",[album.id]);
+        if(row?.audience!==album.audience)return fail("Quyền xem đã thay đổi. Hãy chọn lại album.",409);
+      }
+      if (place.mode === "existing" && !(await query("SELECT id FROM family_places WHERE id=?1 AND visibility=1 AND kind='memory' AND archived_at IS NULL", [place.id])).length) {
         return fail("Không tìm thấy địa điểm", 404);
       }
       if (milestone.mode === "existing" && !(await query("SELECT id FROM family_milestones WHERE id=?1", [milestone.id])).length) {

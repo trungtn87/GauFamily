@@ -1,3 +1,4 @@
+import { isAudience, optionalDate } from "@/lib/family-contribution";
 import { isAdmin } from "@/lib/admin-auth";
 import { query } from "@/lib/db";
 
@@ -9,11 +10,10 @@ const TYPES = {
 type Kind = keyof typeof TYPES;
 const validType = (t: unknown): t is Kind => typeof t === "string" && Object.hasOwn(TYPES,t);
 const validId = (id: unknown): id is string => typeof id === "string" && /^[0-9a-f-]{36}$/i.test(id);
-const date = (value: unknown) => value === "" || value === null || value === undefined ? null :
-  typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)) ? value : undefined;
-
+const date = optionalDate;
 function validate(body: Record<string, unknown>) {
   if (!validType(body.type)) return {error:"Loại dữ liệu không hợp lệ"} as const;
+  if(body.type==="album" && body.audience!==undefined && !isAudience(body.audience))return {error:"Quyền xem không hợp lệ"} as const;
   const title = typeof body.title === "string" ? body.title.trim() : "";
   if (!title || title.length > 150) return {error:"Tên phải có 1–150 ký tự"} as const;
   const eventDate=date(body.event_date), visitedDate=date(body.visited_on);
@@ -26,7 +26,7 @@ function validate(body: Record<string, unknown>) {
     body.longitude===null||body.latitude===undefined||body.longitude===undefined||
     !Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180))
     return {error:"Tọa độ không hợp lệ"} as const;
-  return {type:body.type,title,eventDate,visitedDate,albumId,
+  return {type:body.type,audience:isAudience(body.audience)?body.audience:null,title,eventDate,visitedDate,albumId,
     latitude:lat,longitude:lng,
     description:typeof body.description==="string"?body.description.slice(0,2000):"",
     details:typeof body.details==="string"?body.details.slice(0,4000):""};
@@ -36,7 +36,7 @@ export async function GET(request: Request){
   if(!(isAdmin(request))) return fail("Không có quyền",401);
   try {
     const [albums,places,milestones]=await Promise.all([
-      query("SELECT id,title,description,event_date,archived_at,created_at,(SELECT count(*) FROM family_photos WHERE album_id=family_albums.id) AS photo_count FROM family_albums ORDER BY created_at DESC LIMIT 1000"),
+      query("SELECT id,title,description,event_date,audience,(SELECT id FROM family_photos WHERE album_id=family_albums.id AND status='approved' ORDER BY created_at,id LIMIT 1) cover_id,archived_at,created_at,(SELECT count(*) FROM family_photos WHERE album_id=family_albums.id) AS photo_count FROM family_albums ORDER BY created_at DESC LIMIT 1000"),
       query("SELECT id,title,latitude,longitude,visited_on,album_id FROM family_places ORDER BY created_at DESC LIMIT 1000"),
       query("SELECT id,title,details,event_date,album_id FROM family_milestones ORDER BY event_date DESC LIMIT 1000")
     ]);
@@ -50,7 +50,7 @@ export async function POST(request:Request){
   const data=validate(input);
   if("error" in data)return fail(String(data.error));
   try{
-    if(data.type==="album")await query("INSERT INTO family_albums(title,description,event_date) VALUES (?1,?2,?3)",[data.title,data.description,data.eventDate]);
+    if(data.type==="album")await query("INSERT INTO family_albums(title,description,event_date,audience) VALUES (?1,?2,?3,?4)",[data.title,data.description,data.eventDate,data.audience??"family"]);
     if(data.type==="place")await query("INSERT INTO family_places(title,latitude,longitude,visited_on,album_id) VALUES (?1,?2,?3,?4,?5)",[data.title,data.latitude,data.longitude,data.visitedDate,data.albumId]);
     if(data.type==="milestone")await query("INSERT INTO family_milestones(title,details,event_date,album_id) VALUES (?1,?2,?3,?4)",[data.title,data.details,data.eventDate,data.albumId]);
 
@@ -70,7 +70,7 @@ export async function PATCH(request:Request){
     const data=validate(body);
     if("error" in data)return fail(String(data.error));
     let rows;
-    if(data.type==="album")rows=await query("UPDATE family_albums SET title=?1,description=?2,event_date=?3 WHERE id=?4 RETURNING id",[data.title,data.description,data.eventDate,body.id]);
+    if(data.type==="album")rows=await query("UPDATE family_albums SET title=?1,description=?2,event_date=?3,audience=COALESCE(?5,audience) WHERE id=?4 RETURNING id",[data.title,data.description,data.eventDate,body.id,data.audience]);
     else if(data.type==="place")rows=await query("UPDATE family_places SET title=?1,latitude=?2,longitude=?3,visited_on=?4,album_id=?5 WHERE id=?6 RETURNING id",[data.title,data.latitude,data.longitude,data.visitedDate,data.albumId,body.id]);
     else rows=await query("UPDATE family_milestones SET title=?1,details=?2,event_date=?3,album_id=?4 WHERE id=?5 RETURNING id",[data.title,data.details,data.eventDate,data.albumId,body.id]);
 

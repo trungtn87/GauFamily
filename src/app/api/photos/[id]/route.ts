@@ -10,20 +10,21 @@ export async function GET(request: Request, params: { id: string }) {
   const { id } = params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) return missing();
   const rows = await query<{
-    mime: string; status: string; uploaded_by: string; archived_at: string | null;
+    audience:string; mime: string; status: string; uploaded_by: string; archived_at: string | null;
     sha256: string; object_key: string; byte_length: number;
   }>(
     `SELECT p.mime, p.status, p.uploaded_by, p.sha256, p.object_key, p.byte_length,
-      a.archived_at FROM family_photos p
+      a.audience,a.archived_at FROM family_photos p
       JOIN family_albums a ON a.id=p.album_id WHERE p.id=?1`,
     [id],
   );
   if (!rows.length) return missing();
   const photo = rows[0];
-  const isPublic = photo.status === "approved" && !photo.archived_at;
+  const active = photo.status === "approved" && !photo.archived_at;
+  const isPublic = active && photo.audience==="public";
   if (!isPublic) {
     const user = await getCurrentUser(request);
-    if (!(isAdmin(request)) && user?.id !== photo.uploaded_by) return missing();
+    if (!isAdmin(request) && !(user && (active || user.id===photo.uploaded_by))) return missing();
   }
 
   const headers: Record<string, string> = {
@@ -46,7 +47,7 @@ export async function GET(request: Request, params: { id: string }) {
   if (isPublic) {
     const visible = await query(
       `SELECT 1 FROM family_photos p JOIN family_albums a ON a.id=p.album_id
-       WHERE p.id=?1 AND p.status='approved' AND a.archived_at IS NULL`,
+       WHERE p.id=?1 AND p.status='approved' AND a.archived_at IS NULL AND a.audience='public'`,
       [id],
     );
     if (!visible.length) return missing();

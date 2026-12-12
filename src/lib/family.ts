@@ -1,84 +1,74 @@
+import {visibleRows} from "./access";
 import { query } from "@/lib/db";
 
 export type Album = {
-  id:string;title:string;description:string;event_date:string|null;cover_id:string|null;photo_count:number;
+  audience:"public"|"family";id:string;title:string;description:string;event_date:string|null;cover_id:string|null;photo_count:number;
 };
 export type Place = {
   id:string;title:string;latitude:number;longitude:number;visited_on:string|null;album_id:string|null;
-  album_ids:string[];photo_ids:string[];photo_count:number;category:string;kind:"memory"|"curated";description:string;address:string;
+  albums:{id:string;title:string}[];album_ids:string[];photo_ids:string[];photo_count:number;category:string;kind:"memory"|"curated";description:string;address:string;
 };
-export type Milestone = {id:string;title:string;details:string;event_date:string;album_id:string|null;photo_count:number};
+export type Milestone = {cover_id:string|null;id:string;title:string;details:string;event_date:string;album_id:string|null;photo_count:number};
 export type Photo = {
   id:string;title:string;caption:string;created_at:string;uploader_name:string;taken_on:string|null;
   place_title:string|null;milestone_title:string|null;
 };
 
-export async function albums():Promise<Album[]> {
-    const q="SELECT a.id,a.title,a.description,a.event_date, (SELECT p.id FROM family_photos p WHERE p.album_id=a.id AND p.status='approved' ORDER BY p.created_at LIMIT 1) AS cover_id, (SELECT count(*) FROM family_photos p WHERE p.album_id=a.id AND p.status='approved') AS photo_count FROM family_albums a WHERE a.archived_at IS NULL ORDER BY a.event_date DESC NULLS LAST,a.created_at DESC";
-    return (await query(q)) as unknown as Album[];
+export async function albums(family:boolean) {
+  return query<Album>(`${visibleRows(family)}
+    SELECT a.id,a.title,a.description,a.event_date,a.audience,
+      (SELECT id FROM photos WHERE album_id=a.id ORDER BY created_at,id LIMIT 1) cover_id,
+      (SELECT count(*) FROM photos WHERE album_id=a.id) photo_count
+    FROM albums a ORDER BY a.event_date DESC NULLS LAST,a.created_at DESC,a.id DESC`);
 }
-export async function album(id:string) {
-    const a=await query("SELECT id,title,description,event_date FROM family_albums WHERE id=?1 AND archived_at IS NULL",[id]);
-    if(!a.length)return null;
-    const p=await query(
-      `SELECT p.id,p.title,p.caption,p.created_at,p.taken_on,
-        COALESCE(u.display_name,'Gia đình Gấu') AS uploader_name,
-        pl.title AS place_title,m.title AS milestone_title
-       FROM family_photos p
-       LEFT JOIN users u ON u.id=p.uploaded_by
-       LEFT JOIN family_places pl ON pl.id=p.place_id
-       LEFT JOIN family_milestones m ON m.id=p.milestone_id
-       WHERE p.album_id=?1 AND p.status='approved' ORDER BY p.created_at DESC,p.id DESC`,[id]);
-    const row=a[0] as unknown as {id:string;title:string;description:string;event_date:string|null};
-    return {...row,photos:p as unknown as Photo[]};
+
+export const photoFields = `p.id,p.title,p.caption,p.created_at,p.taken_on,
+  COALESCE(u.display_name,'Gia đình Gấu') uploader_name,
+  pl.title place_title,m.title milestone_title`;
+export const photoJoins = `FROM photos p JOIN albums a ON a.id=p.album_id
+  LEFT JOIN users u ON u.id=p.uploaded_by
+  LEFT JOIN places pl ON pl.id=p.place_id
+  LEFT JOIN milestones m ON m.id=p.milestone_id`;
+
+export async function album(id:string, family:boolean) {
+  const scope=visibleRows(family);
+  const [row]=await query<Omit<Album,"cover_id"|"photo_count">>(
+    scope+" SELECT id,title,description,event_date,audience FROM albums WHERE id=?1",[id]);
+  if(!row)return null;
+  const photos=await query<Photo>(`${scope} SELECT ${photoFields} ${photoJoins}
+    WHERE p.album_id=?1 ORDER BY p.created_at DESC,p.id DESC`,[id]);
+  return {...row,photos};
 }
-export async function places():Promise<Place[]> {
-    const r=await query(
-      `SELECT pl.id,pl.title,pl.latitude,pl.longitude,pl.visited_on,
-        pl.category,pl.kind,pl.description,pl.address,
-        COALESCE(
-          (SELECT p.album_id FROM family_photos p
-           JOIN family_albums a ON a.id=p.album_id AND a.archived_at IS NULL
-           WHERE p.place_id=pl.id AND p.status='approved'
-           ORDER BY p.created_at DESC LIMIT 1),
-          (SELECT a.id FROM family_albums a WHERE a.id=pl.album_id AND a.archived_at IS NULL),
-          (SELECT l.album_id FROM family_place_albums l
-           JOIN family_albums a ON a.id=l.album_id AND a.archived_at IS NULL
-           WHERE l.place_id=pl.id ORDER BY l.created_at LIMIT 1)
-        ) AS album_id,
-        (SELECT json_group_array(id) FROM (
-          SELECT a.id FROM family_albums a
-          WHERE a.archived_at IS NULL AND (
-            a.id=pl.album_id OR
-            EXISTS (SELECT 1 FROM family_place_albums l WHERE l.place_id=pl.id AND l.album_id=a.id) OR
-            EXISTS (SELECT 1 FROM family_photos p WHERE p.place_id=pl.id AND p.album_id=a.id AND p.status='approved')
-          ) ORDER BY a.event_date DESC NULLS LAST,a.created_at DESC
-        )) AS album_ids,
-        (SELECT count(*) FROM family_photos p
-          JOIN family_albums a ON a.id=p.album_id AND a.archived_at IS NULL
-          WHERE p.place_id=pl.id AND p.status='approved') AS photo_count,
-        (SELECT json_group_array(id) FROM (SELECT p.id FROM family_photos p
-          JOIN family_albums a ON a.id=p.album_id AND a.archived_at IS NULL
-          WHERE p.place_id=pl.id AND p.status='approved'
-          ORDER BY p.taken_on DESC NULLS LAST,p.created_at DESC LIMIT 8)) AS photo_ids
-       FROM family_places pl
-       WHERE pl.kind='memory' AND pl.visibility=1 AND pl.archived_at IS NULL
-       ORDER BY pl.visited_on DESC NULLS LAST,pl.created_at DESC`);
-    return r.map(x => ({ ...x, album_ids: JSON.parse(String(x.album_ids)), photo_ids: JSON.parse(String(x.photo_ids)) })) as Place[];
+
+export async function places(family:boolean):Promise<Place[]> {
+  const rows=await query<Omit<Place,"albums"|"photo_ids">&{links:string;images:string}>(
+    `${visibleRows(family)}, links AS (
+      SELECT id place_id,album_id FROM places
+      UNION SELECT place_id,album_id FROM family_place_albums
+      UNION SELECT place_id,album_id FROM photos WHERE place_id IS NOT NULL
+    )
+    SELECT pl.id,pl.title,pl.latitude,pl.longitude,pl.visited_on,
+      pl.category,pl.kind,pl.description,pl.address,
+      (SELECT json_group_array(json_object('id',id,'title',title)) FROM (
+        SELECT a.id,a.title FROM links l JOIN albums a ON a.id=l.album_id
+        WHERE l.place_id=pl.id ORDER BY a.event_date DESC,a.created_at DESC,a.id DESC
+      )) links,
+      (SELECT count(*) FROM photos WHERE place_id=pl.id) photo_count,
+      (SELECT json_group_array(id) FROM (SELECT id FROM photos WHERE place_id=pl.id
+        ORDER BY taken_on DESC,created_at DESC,id DESC LIMIT 4)) images
+    FROM places pl ORDER BY pl.visited_on DESC,pl.created_at DESC`);
+  return rows.map(({links,images,...row})=>{
+    const albums:Place["albums"]=JSON.parse(links);
+    return {...row,albums,album_id:albums[0]?.id??null,album_ids:albums.map(a=>a.id),photo_ids:JSON.parse(images)};
+  });
 }
-export async function milestones():Promise<Milestone[]> {
-    return (await query(
-      `SELECT m.id,m.title,m.details,m.event_date,
-        COALESCE(
-          (SELECT p.album_id FROM family_photos p
-           JOIN family_albums a ON a.id=p.album_id AND a.archived_at IS NULL
-           WHERE p.milestone_id=m.id AND p.status='approved'
-           ORDER BY p.created_at DESC LIMIT 1),
-          (SELECT a.id FROM family_albums a WHERE a.id=m.album_id AND a.archived_at IS NULL)
-        ) AS album_id,
-        (SELECT count(*) FROM family_photos p
-          JOIN family_albums a ON a.id=p.album_id AND a.archived_at IS NULL
-          WHERE p.milestone_id=m.id AND p.status='approved') AS photo_count
-       FROM family_milestones m ORDER BY m.event_date DESC`
-    )) as unknown as Milestone[];
+
+export async function milestones(family:boolean) {
+  return query<Milestone>(`${visibleRows(family)}
+    SELECT m.id,m.title,m.details,m.event_date,
+      COALESCE((SELECT album_id FROM photos WHERE milestone_id=m.id ORDER BY created_at DESC,id DESC LIMIT 1),
+        (SELECT id FROM albums WHERE id=m.album_id)) album_id,
+      (SELECT id FROM photos WHERE milestone_id=m.id ORDER BY taken_on DESC,created_at DESC,id DESC LIMIT 1) cover_id,
+      (SELECT count(*) FROM photos WHERE milestone_id=m.id) photo_count
+    FROM milestones m ORDER BY m.event_date DESC,m.id`);
 }
