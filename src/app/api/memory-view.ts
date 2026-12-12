@@ -10,7 +10,7 @@ export async function memoryView(kind: string, id: string, family: boolean) {
   if ((!isPlace && kind !== "thoi-gian") || !isUuid(id)) return null;
   const scope = visibleRows(family);
   const [memory] = await query<MemoryRow>(`${scope}
-    SELECT g.title,${isPlace ? "description,visited_on" : "details AS description,event_date"} AS happened_on,
+    SELECT g.title,${isPlace ? "g.description,g.visited_on" : "g.details AS description,g.event_date"} AS happened_on,
       a.id AS album_id FROM ${isPlace ? "places" : "milestones"} g
       LEFT JOIN albums a ON a.id=g.album_id WHERE g.id=?1`, [id]);
   if (!memory) return null;
