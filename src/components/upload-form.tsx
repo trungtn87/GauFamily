@@ -30,7 +30,7 @@ export function UploadForm({albums,places,milestones,selected}:{
   const [busy,setBusy]=useState(false),[done,setDone]=useState(false),[message,setMessage]=useState("");
   const [progress,setProgress]=useState<{processed:number;total:number;uploaded:number}|null>(null);
   const requestId=useRef<string|null>(null);
-  const photoRequests=useRef(new WeakMap<File, { id: string; webp?: Blob }>());
+  const photoRequests=useRef(new WeakMap<File, { id: string; webp?: Awaited<ReturnType<typeof preparePhoto>> }>());
   const locked=busy||prepared!==null;
 
   // Manage object URLs from the input event, not from a state-setting effect.
@@ -87,7 +87,8 @@ export function UploadForm({albums,places,milestones,selected}:{
           photoRequests.current.set(file, pending);
           pending.webp ??= await preparePhoto(file);
           const data=new FormData();
-          data.set("image",pending.webp,file.name);
+          data.set("image",pending.webp.image,file.name);
+          data.set("thumb",pending.webp.thumb,"small.webp");
           data.set("upload_id",pending.id);
           data.set("album_id",context.album_id);
           data.set("batch_id",requestId.current!);

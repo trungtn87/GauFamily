@@ -15,3 +15,9 @@ Sử dụng libpq env do quản lý bí mật cung cấp, kết nối direct và
 D1 Free có Time Travel 7 ngày. Time Travel chỉ khôi phục database, nên vẫn phải khôi phục R2 theo mốc backup tương ứng. [Giới hạn D1](https://developers.cloudflare.com/d1/platform/limits/)
 
 Diễn tập ngày 03/12/2026 dùng D1 và R2 riêng tên `gaufamily-staging-restore`. SQL dump SHA-256 `0d922bc55fe197bb306b37393794d1d7ce69eadfa4faff6490848a2a0c73da8f`. Toàn bộ hàng của 8 bảng khớp manifest, không có lỗi foreign key. Đã khôi phục 408/408 ảnh từ bản sao lưu ngoài Cloudflare, đọc lại SHA-256 từng ảnh. Inventory nguồn có 408 ảnh và 0 object ngoài metadata tại thời điểm sao lưu.
+
+## Nâng cấp quyền xem và ảnh thu nhỏ
+
+- Trước khi phát hành, tạm dừng ghi, sao lưu D1, R2 và kiểm tra khôi phục vào môi trường tách biệt. Khi nâng từ 0002, áp dụng 0003 rồi 0004 đúng một lần, kiểm tra số album công khai, trạng thái lưu trữ và khóa ngoại. Chuyển sang Worker có lọc quyền trước khi mở ghi. Không phục vụ dữ liệu có album Gia đình bằng Worker cũ.
+- Bản SQL cũ phải nhập vào DB trống trước khi áp dụng các migration còn thiếu. Bản chuyển đổi từ Neon cũ dùng giá trị public cho album đã có. Bản mới phải giữ nguyên audience. Lưu cả khóa, SHA-256, kích thước hai phiên bản và hàng đợi. Tệp thu nhỏ thiếu được đọc từ bản lớn qua cùng kiểm tra quyền. Thiếu bản lớn là lỗi khôi phục.
+- Nếu cần quay lui, khóa ghi và dùng bản Worker tương thích quyền hoặc phục hồi cặp D1/R2 cùng mốc vào binding riêng. Đối soát thay đổi sau mốc sao lưu trước khi chuyển lưu lượng. Kiểm tra lại bằng khách, thành viên và quản trị, gồm URL cũ và 304.

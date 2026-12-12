@@ -1,3 +1,4 @@
+export const THUMB_EDGE = 480;
 export const PHOTO_MAX_EDGE = 2048;
 export const PHOTO_MAX_BYTES = 20 * 1024 * 1024;
 

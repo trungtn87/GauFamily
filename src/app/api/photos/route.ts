@@ -1,9 +1,10 @@
 import { getCurrentUser } from "@/lib/user-auth";
 import { db, photoBucket, query, statement } from "@/lib/db";
 import { isUuid, optionalDate } from "@/lib/family-contribution";
-import { PHOTO_MAX_BYTES, webpDimensions } from "@/lib/photo-webp";
+import { PHOTO_MAX_BYTES, THUMB_EDGE, webpDimensions } from "@/lib/photo-webp";
 
-const maxBody = PHOTO_MAX_BYTES + 64 * 1024;
+const thumbLimit = 1024 * 1024;
+const maxBody = PHOTO_MAX_BYTES + thumbLimit + 64 * 1024;
 const headers = { "Cache-Control": "no-store" };
 const fail = (error: string, status: number) => Response.json({ error }, { status, headers });
 const success = (id: string) => Response.json({ ok: true, id, status: "approved" }, { status: 201, headers });
@@ -39,6 +40,7 @@ type Upload = {
   album_id: string;
   object_key: string;
   sha256: string;
+  thumb_sha256:string|null; thumb_key:string|null;
   state: "pending" | "committed" | "abandoned";
 };
 
@@ -63,7 +65,12 @@ export async function POST(request: Request) {
   if (!isUuid(albumId) || !isUuid(uploadId)) return fail("Album hoặc ID tải ảnh không hợp lệ", 400);
   if (batchId !== null && !isUuid(batchId)) return fail("Lượt đóng góp không hợp lệ", 400);
   if (takenOn === undefined) return fail("Ngày chụp không hợp lệ", 400);
-  if (!(file instanceof File) || file.size > PHOTO_MAX_BYTES || !file.size) return fail("Chọn ảnh WebP tối đa 20MB", 400);
+  const thumb=data.get("thumb");
+  if(data.getAll("image").length!==1 || data.getAll("thumb").length>1 ||
+    [...data].some(([key,value])=>value instanceof File && !["thumb","image"].includes(key)))return fail("Tệp không hợp lệ",400);
+  if(thumb!==null && (!(thumb instanceof File) || thumb.type!=="image/webp" || !thumb.size || thumb.size>thumbLimit))
+    return fail("Ảnh nhỏ phải là WebP tối đa 1 MiB",400);
+  if (!(file instanceof File) || file.type!=="image/webp" || file.size > PHOTO_MAX_BYTES || !file.size) return fail("Chọn ảnh WebP tối đa 20MB", 400);
 
   try {
     const bytes = await file.arrayBuffer();
@@ -72,10 +79,16 @@ export async function POST(request: Request) {
     const digest = await crypto.subtle.digest("SHA-256", bytes);
     const sha256 = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
 
+    const small=thumb ? await thumb.arrayBuffer() : null;
+    const size=small ? webpDimensions(new Uint8Array(small)) : null;
+    if(small && (!size || size.width>Math.min(THUMB_EDGE,dimensions.width) || size.height>Math.min(THUMB_EDGE,dimensions.height)))
+      return fail("Kích thước ảnh nhỏ không hợp lệ",400);
+    const thumbDigest=small ? await crypto.subtle.digest("SHA-256",small) : null;
+    const thumbHash=thumbDigest ? Array.from(new Uint8Array(thumbDigest), b=>b.toString(16).padStart(2,"0")).join("") : null;
     const photoId = crypto.randomUUID();
     const [newIntent] = await query<Upload>(
-      `INSERT INTO family_photo_uploads(user_id,request_id,photo_id,album_id,object_key,sha256)
-       SELECT ?1,?2,?3,?4,?5,?6
+      `INSERT INTO family_photo_uploads(user_id,request_id,photo_id,album_id,object_key,sha256,thumb_key,thumb_sha256)
+       SELECT ?1,?2,?3,?4,?5,?6,?8,?9
        WHERE EXISTS (SELECT 1 FROM users WHERE id=?1 AND google_sub IS NOT NULL AND family_access_status='approved')
          AND EXISTS (SELECT 1 FROM family_albums WHERE id=?4 AND archived_at IS NULL)
          AND (?7 IS NULL OR EXISTS (
@@ -83,18 +96,18 @@ export async function POST(request: Request) {
            WHERE user_id=?1 AND request_id=?7 AND album_id=?4 AND (expected_audience IS NULL OR expected_audience=a.audience)
          ))
        ON CONFLICT(user_id,request_id) DO NOTHING
-       RETURNING photo_id,album_id,object_key,sha256,state`,
-      [user.id, uploadId, photoId, albumId, `uploads/${photoId}`, sha256, batchId],
+       RETURNING photo_id,album_id,object_key,sha256,thumb_key,thumb_sha256,state`,
+      [user.id, uploadId, photoId, albumId, `uploads/${photoId}`, sha256, batchId, small ? `thumbs/${photoId}` : null,thumbHash],
     );
     const intent = newIntent ?? (await query<Upload>(
-      "SELECT photo_id,album_id,object_key,sha256,state FROM family_photo_uploads WHERE user_id=?1 AND request_id=?2",
+      "SELECT photo_id,album_id,object_key,sha256,thumb_key,thumb_sha256,state FROM family_photo_uploads WHERE user_id=?1 AND request_id=?2",
       [user.id, uploadId],
     ))[0];
     if (!intent) {
       const active = await query("SELECT id FROM family_albums WHERE id=?1 AND archived_at IS NULL", [albumId]);
       return active.length ? fail("Lượt đóng góp không còn hợp lệ; hãy tải lại trang", 409) : fail("Không tìm thấy album", 404);
     }
-    if (intent.sha256 !== sha256 || intent.album_id !== albumId || intent.state === "abandoned") {
+    if (intent.thumb_sha256 !== thumbHash || intent.sha256 !== sha256 || intent.album_id !== albumId || intent.state === "abandoned") {
       return fail("Lượt tải ảnh không còn hợp lệ; hãy chọn lại ảnh", 409);
     }
     if (intent.state === "committed") {
@@ -107,18 +120,23 @@ export async function POST(request: Request) {
       sha256: digest,
       httpMetadata: { contentType: "image/webp" },
     });
+    if(small && thumbDigest && intent.thumb_key) {
+      await photoBucket().put(intent.thumb_key,small,{
+        onlyIf:{etagDoesNotMatch:"*"},sha256:thumbDigest,httpMetadata:{contentType:"image/webp"},
+      });
+    }
     const title = String(data.get("title") || "").trim().slice(0, 150);
     const caption = String(data.get("caption") || "").trim().slice(0, 2000);
     const [, commit] = await db().batch([
       statement(
-        `INSERT INTO family_photos(id,album_id,uploaded_by,object_key,sha256,byte_length,caption,width,height,place_id,milestone_id,taken_on,title,upload_request_id)
-         SELECT i.photo_id,i.album_id,i.user_id,i.object_key,i.sha256,?1,?2,?3,?4,b.place_id,b.milestone_id,?5,?6,i.request_id
+        `INSERT INTO family_photos(id,album_id,uploaded_by,object_key,sha256,byte_length,caption,width,height,place_id,milestone_id,taken_on,title,upload_request_id,thumb_key,thumb_sha256,thumb_bytes,thumb_width,thumb_height)
+         SELECT i.photo_id,i.album_id,i.user_id,i.object_key,i.sha256,?1,?2,?3,?4,b.place_id,b.milestone_id,?5,?6,i.request_id,i.thumb_key,i.thumb_sha256,?10,?11,?12
          FROM family_photo_uploads i
          JOIN users u ON u.id=i.user_id AND u.google_sub IS NOT NULL AND u.family_access_status='approved'
          JOIN family_albums a ON a.id=i.album_id AND a.archived_at IS NULL
          LEFT JOIN family_contribution_batches b ON b.user_id=i.user_id AND b.album_id=i.album_id AND b.request_id=?7
          WHERE i.user_id=?8 AND i.request_id=?9 AND i.state='pending' AND (?7 IS NULL OR (b.request_id IS NOT NULL AND (b.expected_audience IS NULL OR b.expected_audience=a.audience)))`,
-        [file.size, caption, dimensions.width, dimensions.height, takenOn, title, batchId, user.id, uploadId],
+        [file.size, caption, dimensions.width, dimensions.height, takenOn, title, batchId, user.id, uploadId,small?.byteLength??null,size?.width??null,size?.height??null],
       ),
       statement(
         `UPDATE family_photo_uploads SET state='committed'

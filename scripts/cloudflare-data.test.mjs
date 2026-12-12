@@ -57,3 +57,15 @@ test("0002 upgrade keeps legacy albums, archived dates and photo bytes, new albu
   assert.throws(()=>db.exec("UPDATE family_albums SET audience='invalid'"),/CHECK/);
   assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(),[]);
 });
+
+test("queue both variants after deletion and orphan previews after abandoned upload",t=>{
+  const db=database();
+  t.after(()=>db.close());
+  db.exec(`INSERT INTO family_photos(id,album_id,uploaded_by,object_key,sha256,byte_length,width,height,thumb_key)
+    VALUES('p','a','u','full','${'a'.repeat(64)}',10,1,1,'small');
+    INSERT INTO family_photo_uploads(user_id,request_id,photo_id,album_id,object_key,sha256,thumb_key)
+    VALUES('u','r','p2','a','full2','sha','small2');
+    UPDATE family_photo_uploads SET state='abandoned';
+    DELETE FROM family_photos`);
+  assert.deepEqual(db.prepare("SELECT object_key FROM family_photo_deletions ORDER BY object_key").all().map(r=>r.object_key),["full","small","small2"]);
+});
