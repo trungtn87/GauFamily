@@ -228,8 +228,9 @@ async function checkWrites(runBrowser) {
   if (runBrowser) await checkBrowser({ albumId: links.album_id, photoId: id, userCookie: user });
 
   if(local){
+    if(runBrowser){const {checkUI}=await import("./check-ui.mjs");await checkUI({origin,user,admin,links,id,jsonRequest,request});}
     const {checkAccess}=await import("./check-access.mjs");
-    await checkAccess({request,jsonRequest,admin,user,fixture,links,bytes,id,etag});
+    await checkAccess({groupCount:runBrowser?21:1,request,jsonRequest,admin,user,fixture,links,bytes,id,etag});
   }
   const mapPlace = { title: "Fixture curated pin", latitude: 22.6, longitude: 106.3, album_ids: [links.album_id] };
   const createdPlace = await jsonRequest("/api/admin/places", "POST", mapPlace, admin);

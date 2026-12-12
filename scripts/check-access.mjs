@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
 
 // Called only by the local Worker suite, with the suite's isolated signed cookies.
-export async function checkAccess({request,jsonRequest,admin,user,fixture,links,bytes,id,etag}){
+export async function checkAccess({groupCount,request,jsonRequest,admin,user,fixture,links,bytes,id,etag}){
   const read=(path,cookie="")=>request(path,{headers:{Cookie:cookie}});
   const json=async(path,cookie)=>{const r=await read(path,cookie);assert.equal(r.status,200,path);return r.json()};
   const create=(album,place,milestone)=>jsonRequest("/api/family/contributions","POST",{request_id:randomUUID(),album,place,milestone},user);
@@ -72,8 +72,8 @@ export async function checkAccess({request,jsonRequest,admin,user,fixture,links,
   }
   for(const [kind,group] of [["place",links.place_id],["milestone",links.milestone_id]]){
     const view="/api/view/photos/"+id+"?view="+kind+"&group="+group;
-    assert.equal((await json(view)).total,1);
-    assert.equal((await json(view,user)).total,2);
+    assert.equal((await json(view)).total,groupCount);
+    assert.equal((await json(view,user)).total,groupCount+1);
   }
   for(const status of ["pending","rejected","blocked","approved"]){
     assert.equal((await jsonRequest("/api/admin/users/"+fixture.user,"PATCH",{status},admin)).status,200);
