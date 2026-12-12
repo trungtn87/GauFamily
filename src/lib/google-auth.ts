@@ -18,6 +18,12 @@ export function safeReturnTo(value: string | null | undefined) {
     const base = "https://gaufamily.invalid";
     const url = new URL(value, base);
     if (url.origin !== base) return "/tai-khoan";
+    if(url.pathname.startsWith("//"))return "/tai-khoan";
+    if(url.pathname==="/dong-gop"){
+      const album=url.searchParams.get("album");
+      return album && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(album)
+        ? "/dong-gop?album="+album : "/dong-gop";
+    }
     return url.pathname + url.search + url.hash;
   } catch { return "/tai-khoan"; }
 }

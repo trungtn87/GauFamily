@@ -16,6 +16,11 @@ function equalState(a?: string, b?: string) {
 function loginRedirect(request: Request, error: string) {
   const url = new URL("/dang-nhap", googleOAuthOrigin(new URL(request.url).origin));
   url.searchParams.set("error", error);
+  try {
+    const cookie=getCookie(request,OAUTH_STATE_COOKIE);
+    const target=cookie && JSON.parse(Buffer.from(cookie,"base64url").toString("utf8")).returnTo;
+    if(typeof target==="string")url.searchParams.set("returnTo",safeReturnTo(target));
+  } catch { /* Invalid state has no trusted destination. */ }
   const response = redirect(url);
   setCookie(response, OAUTH_STATE_COOKIE, "", { path: "/", maxAge: 0 });
   return response;

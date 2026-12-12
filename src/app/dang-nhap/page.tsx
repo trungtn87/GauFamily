@@ -1,3 +1,4 @@
+import {safeReturnTo} from "@/lib/google-auth";
 import Link from "@/components/link";
 import { useSearchParams } from "react-router-dom";
 import { GauEmptyMascot } from "@/components/gau-mascot";
@@ -6,6 +7,7 @@ export const metadata = { title: "Đăng nhập | Gia đình Gấu" };
 
 export default function Login() {
   const [params] = useSearchParams();
+  const target=safeReturnTo(params.get("returnTo"));
   const error = params.get("error");
   const messages: Record<string, string> = {
     pending: "Tài khoản Google của bạn đã được ghi nhận và đang chờ Admin duyệt. Sau khi được duyệt, hãy đăng nhập lại.",
@@ -27,24 +29,23 @@ export default function Login() {
         <div className="account-header">
           <GauEmptyMascot width={88} height={80} />
           <div>
-            <p className="eyebrow">💝 Cùng góp kỷ niệm</p>
+
             <h1>Đăng nhập Gia đình Gấu</h1>
           </div>
         </div>
         <p>
-          Đăng nhập Google để chia sẻ ảnh và kỷ niệm. Mọi người đều có thể xem
-          album công khai mà không cần đăng nhập.
+          Thành viên được duyệt có thể xem album Gia đình, thêm ảnh và bình luận. Ai cũng có thể xem album Công khai.
         </p>
         {error && <p role="status" className="status">{messages[error]||"Không thể đăng nhập. Vui lòng thử lại."}</p>}
         <div className="empty-actions">
           <a
             className="primary"
-            href="/api/auth/google/start?returnTo=%2Fdong-gop"
+            href={"/api/auth/google/start?returnTo="+encodeURIComponent(target)}
           >
             Tiếp tục với Google
           </a>
-          <Link className="secondary" href="/">
-            ← Về trang chủ
+          <Link className="secondary" href={target}>
+            Quay lại
           </Link>
         </div>
       </div>

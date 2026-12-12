@@ -115,3 +115,14 @@ body:has(dialog[open]){overflow:hidden}
  .footer{margin-top:48px}.skeleton-hero{margin-top:122px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+.profile{text-align:center;min-height:calc(100dvh - var(--bottom))}
+.profile .row{height:68px;position:relative;justify-content:center;margin-bottom:22px}
+.profile .icon{position:absolute;left:-8px}
+.profile h1{font-size:1.1rem}
+.profile h2{font-size:1.7rem;margin:18px 0 6px}
+.profile p{color:var(--muted);font-size:.9rem}
+.profile strong{color:var(--ok);justify-content:center;margin:14px 0 30px;font-size:.875rem}
+.profile .primary{margin:24px 0 30px}
+.profile-item{width:100%;min-height:60px;display:flex;gap:12px;align-items:center;border-bottom:1px solid var(--line);font-weight:500}
+.profile-item svg:nth-child(2){margin-left:auto;width:18px}
+.account-panel{text-align:center;gap:24px}

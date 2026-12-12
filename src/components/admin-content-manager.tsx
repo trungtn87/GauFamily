@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Album, Archive, CalendarDays, Pencil, Plus, RotateCcw, Search, Trash2, X } from "lucide-react";
+import { AudiencePicker,Picture,Sheet,Access } from "./ui";
+import type { Audience } from "@/lib/family-contribution";
+import { formatTimelineDate } from "@/lib/family-timeline";
+import { Album, Archive, CalendarDays, Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
 
 type Kind = "album" | "place" | "milestone";
 type Row = {
-  id: string; title: string; description?: string; details?: string;
+  audience?:Audience;cover_id?:string|null; id: string; title: string; description?: string; details?: string;
   event_date?: string | null; visited_on?: string | null;
   latitude?: number; longitude?: number; album_id?: string | null;
   archived_at?: string | null; photo_count?: number;
@@ -15,12 +18,13 @@ const kinds = [
 ];
 const plural: Record<Kind, keyof Data> = { album: "albums", place: "places", milestone: "milestones" };
 const labels: Record<Kind, string> = { album: "album", place: "địa điểm", milestone: "cột mốc" };
-const empty = () => ({ title: "", description: "", details: "", event_date: "", visited_on: "", latitude: "", longitude: "", album_id: "" });
+const empty = () => ({audience:"family", title: "", description: "", details: "", event_date: "", visited_on: "", latitude: "", longitude: "", album_id: "" });
 
 export function AdminContentManager() {
   const [data, setData] = useState<Data>({ albums: [], places: [], milestones: [] });
   const [tab, setTab] = useState<Kind>("album");
   const [item, setItem] = useState<Row | null>(null);
+  const [confirming,confirmChange]=useState(false);
   const [editing, setEditing] = useState(false);
   const [values, setValues] = useState<Record<string, string>>(empty);
   const [search, setSearch] = useState("");
@@ -62,7 +66,7 @@ export function AdminContentManager() {
     setItem(row);
     setEditing(true);
     setValues(row ? {
-      title: row.title, description: row.description || "", details: row.details || "",
+      audience:row.audience??"family",title: row.title, description: row.description || "", details: row.details || "",
       event_date: row.event_date || "", visited_on: row.visited_on || "",
       latitude: row.latitude === undefined ? "" : String(row.latitude),
       longitude: row.longitude === undefined ? "" : String(row.longitude),
@@ -75,6 +79,10 @@ export function AdminContentManager() {
   }
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if(tab==="album"&&item&&item.audience!==values.audience){confirmChange(true);return}
+    await persist();
+  }
+  async function persist(){
     setBusy(true);
     setMessage("");
     const update = Boolean(item);
@@ -82,7 +90,7 @@ export function AdminContentManager() {
       const response = await fetch("/api/admin/family", {
         method: update ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type: tab, ...values, ...(item ? { id: item.id } : {}) }),
+        body: JSON.stringify({ type: tab, ...values,audience:tab==="album"&&(!item||item.audience!==values.audience)?values.audience:undefined, ...(item ? { id: item.id } : {}) }),
       });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error || "Không lưu được.");
@@ -91,7 +99,7 @@ export function AdminContentManager() {
       setMessage(update ? "Đã cập nhật thành công." : "Đã tạo nội dung mới.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Không thể lưu.");
-    } finally { setBusy(false); }
+    } finally { confirmChange(false); setBusy(false); }
   }
 
   async function remove(row: Row) {
@@ -155,7 +163,7 @@ export function AdminContentManager() {
         rows.length ? <div className="admin-content-list">{rows.map((row) => (
           <article className="admin-content-row" key={row.id}>
             <div className="admin-content-row-info">
-              <strong>{row.title}</strong>
+              <strong>{row.title}</strong>{row.audience&&<Access value={row.audience}/>}
               <small>{row.event_date || row.visited_on || "Chưa có ngày"}
                 {tab === "album" ? " · " + (row.photo_count || 0) + " ảnh" : ""}
                 {row.archived_at ? " · Đã lưu trữ" : ""}
@@ -172,13 +180,11 @@ export function AdminContentManager() {
             </div>
           </article>
         ))}</div> : <div className="admin-empty"><Album size={28} /><h3>Chưa có {labels[tab]}</h3><p>Chọn thêm mới để lưu lại kỷ niệm đầu tiên.</p></div>}
-      {editing && <form className="admin-content-editor" onSubmit={(event) => void submit(event)}>
-        <div className="admin-section-heading">
-          <h3>{item ? "Sửa " : "Thêm "}{labels[tab]}</h3>
-          <button type="button" className="admin-icon-action" onClick={closeEditor} aria-label="Đóng biểu mẫu"><X size={18} /></button>
-        </div>
+      {editing && <Sheet title={(item?"Sửa ":"Thêm ")+labels[tab]} close={closeEditor}><form className="admin-content-editor" onSubmit={(event) => void submit(event)}>
+
         <label className="field">Tên <input required maxLength={150} value={values.title} onChange={(event) => set("title", event.target.value)} /></label>
         {tab === "album" && <>
+          <AudiencePicker value={values.audience} onChange={value=>set("audience",value)}/>
           <label className="field">Ngày kỷ niệm <input type="date" value={values.event_date} onChange={(event) => set("event_date", event.target.value)} /></label>
           <label className="field">Mô tả <textarea maxLength={2000} value={values.description} onChange={(event) => set("description", event.target.value)} /></label>
         </>}
@@ -201,8 +207,17 @@ export function AdminContentManager() {
           <button type="submit" className="primary" disabled={busy}>{busy ? "Đang lưu…" : item ? "Lưu thay đổi" : "Tạo mới"}</button>
           <button type="button" className="secondary" onClick={closeEditor}>Hủy</button>
         </div>
-      </form>}
-      {message && <p className="status" role="status">{message}</p>}
+      </form>{message&&<p role="alert">{message}</p>}</Sheet>}
+      {confirming&&item&&<Sheet title={values.audience==="public"?"Công khai album này?":"Chuyển về Gia đình?"} close={()=>!busy&&confirmChange(false)}>
+        <div className="stack">
+          <div className="inline confirm-album">{item.cover_id&&<Picture id={item.cover_id}/>}<div><strong>{item.title}</strong>
+            <p>{item.photo_count} ảnh{item.event_date&&" · "+formatTimelineDate(item.event_date)}</p></div></div>
+          <p>{values.audience==="public"?"Mọi người sẽ xem được ảnh và bình luận trong album mà không cần đăng nhập.":"Chỉ thành viên đã duyệt và quản trị viên xem được ảnh và bình luận trong album."}</p>
+          <p>Không thể thu hồi bản sao người khác đã tải về.</p>
+          <button disabled={busy} className="primary" onClick={()=>void persist()}>{values.audience==="public"?"Xác nhận công khai":"Xác nhận chuyển về Gia đình"}</button>
+          <button disabled={busy} className="secondary" onClick={()=>confirmChange(false)}>{values.audience==="public"?"Giữ trong gia đình":"Giữ công khai"}</button>
+        </div></Sheet>}
+      {!editing&&message && <p className="status" role="status">{message}</p>}
     </section>
   );
 }

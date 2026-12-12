@@ -1,60 +1,25 @@
+import {useLoaderData} from "react-router-dom";
+import {ArrowLeft,BookOpen,ChevronRight,CircleCheck,Plus,ShieldCheck} from "lucide-react";
+import type {SessionUser} from "@/lib/user-auth";
+import {GauLogoMark} from "@/components/gau-mascot";
 import Link from "@/components/link";
-import { useLoaderData } from "react-router-dom";
-import type { SessionUser } from "@/lib/user-auth";
-import { LogoutButton } from "@/components/logout-button";
-import { GauEmptyMascot } from "@/components/gau-mascot";
+import {LogoutButton} from "@/components/logout-button";
+import {useNavigate,useLocation} from "react-router-dom";
 
-
-export const metadata = { title: "Tài khoản | Gia đình Gấu" };
-
-export default function Account() {
-  const { user } = useLoaderData() as { user: SessionUser | null };
-
-  return (
-    <main className="wrap narrow">
-      <div className="panel account-panel">
-        <div className="account-header">
-          <GauEmptyMascot width={88} height={80} />
-          <div>
-            <p className="eyebrow">🏡 Thành viên gia đình</p>
-            <h1>Tài khoản Gia đình Gấu</h1>
-          </div>
-        </div>
-
-        {user ? (
-          <>
-            <h2>{user.name}</h2>
-            <p>{user.email}</p>
-            <p>
-              Bạn có thể đóng góp ảnh vào các cuốn album của Gấu. Ảnh sẽ hiển thị ngay sau khi đăng thành công.
-            </p>
-            <div className="empty-actions">
-              <Link className="primary" href="/dong-gop">
-                Đăng ảnh kỷ niệm
-              </Link>
-              <LogoutButton />
-            </div>
-          </>
-        ) : (
-          <>
-            <p>
-              Mọi người đều có thể xem album, chuyến đi và cột mốc trưởng thành của
-              Gấu. Đăng nhập Google khi bạn muốn gửi tặng thêm ảnh kỷ niệm.
-            </p>
-            <div className="empty-actions">
-              <a
-                className="primary"
-                href="/api/auth/google/start?returnTo=%2Ftai-khoan"
-              >
-                Đăng nhập Google
-              </a>
-              <Link className="secondary" href="/album">
-                Xem Album của Gấu
-              </Link>
-            </div>
-          </>
-        )}
-      </div>
-    </main>
-  );
+export const metadata={title:"Tài khoản | Gia đình Gấu"};
+export default function Account(){
+  const {user}=useLoaderData() as {user:SessionUser|null};
+  const navigate=useNavigate(),location=useLocation();
+  return <main className="wrap narrow profile">
+    <div className="row"><button className="icon" aria-label="Quay lại" onClick={()=>location.state?.internal?navigate(-1):navigate("/")}><ArrowLeft size={21}/></button><h1>Tài khoản</h1></div>
+    <GauLogoMark size={108}/>
+    {user?<><h2>{user.name}</h2><p>{user.email}</p>
+      <strong className="inline"><CircleCheck size={18}/>Thành viên đã được duyệt</strong>
+      <Link className="primary" href="/dong-gop"><Plus size={21}/>Thêm ảnh</Link></>:
+      <><h2>Gia đình Gấu</h2><p>Đăng nhập bằng tài khoản đã được duyệt để xem album Gia đình và thêm ảnh.</p>
+      <Link className="primary" href="/dang-nhap?returnTo=%2Ftai-khoan">Đăng nhập Google</Link></>}
+    <Link className="profile-item" href="/chinh-sach-bao-mat"><ShieldCheck size={20}/>Chính sách bảo mật<ChevronRight/></Link>
+    <Link className="profile-item" href="/dieu-khoan-su-dung"><BookOpen size={20}/>Điều khoản sử dụng<ChevronRight/></Link>
+    {user&&<LogoutButton/>}
+  </main>
 }
