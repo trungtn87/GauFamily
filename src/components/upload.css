@@ -5,7 +5,7 @@
 .choose{width:100%;min-height:154px;display:grid;place-items:center;align-content:center;gap:12px;color:var(--brand);font-weight:700;font-size:1.1rem;border-radius:20px;border:2px dashed #e6bbb9;background:#fff3ef;margin-top:12px}
 .tip{display:flex;font-size:.8rem;margin:10px 0 16px}
 .count{height:50px}.count h2{font-size:1rem}
-.count button,.more{display:flex;align-items:center;gap:4px;min-height:44px;font-size:.89rem;color:var(--brand);font-weight:700}
+.count button{display:flex;align-items:center;gap:4px;min-height:44px;font-size:.89rem;color:var(--brand);font-weight:700}
 .thumbs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 .thumbs button{position:relative;aspect-ratio:1;overflow:hidden;border-radius:13px;background:var(--line)}
 .thumbs strong{position:absolute;inset:0;display:grid;place-items:center;background:#19171580;color:white;font-size:1.2rem}

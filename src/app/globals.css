@@ -18,7 +18,7 @@ button:disabled{opacity:.55;cursor:default}
 :focus-visible{outline:3px solid #278573;outline-offset:3px}
 svg{flex-shrink:0}.lucide{stroke-width:1.9}
 img{display:block;width:100%;height:100%;object-fit:cover}
-input:not([type=checkbox],[type=radio]),textarea,select{display:block;width:100%;min-width:0;padding:12px 14px;border:1px solid #d9ccc0;background:white;border-radius:14px;min-height:50px;font-size:1rem}
+input:not([type=checkbox],[type=radio],[hidden]),textarea,select{display:block;width:100%;min-width:0;padding:12px 14px;border:1px solid #d9ccc0;background:white;border-radius:14px;min-height:50px;font-size:1rem}
 textarea{resize:vertical;min-height:84px}
 input,textarea,select{scroll-margin-block:84px 150px}
 .field{display:grid;gap:8px;font-size:.875rem;font-weight:700;min-width:0}
@@ -126,3 +126,4 @@ body:has(dialog[open]){overflow:hidden}
 .profile-item{width:100%;min-height:60px;display:flex;gap:12px;align-items:center;border-bottom:1px solid var(--line);font-weight:500}
 .profile-item svg:nth-child(2){margin-left:auto;width:18px}
 .account-panel{text-align:center;gap:24px}
+.more{color:var(--brand);display:flex;align-items:center;gap:6px;min-height:44px;font-weight:700}
