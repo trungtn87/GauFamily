@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 
 const target = process.argv[2];
-if (!["staging", "production", "benchmark"].includes(target)) throw new Error("Expected staging, production, or benchmark");
+if (!["production", "benchmark"].includes(target)) throw new Error("Expected production or benchmark");
 const databaseId = process.env.GAUFAMILY_D1_ID;
 if (!/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(databaseId ?? "") || /^0+-0+-0+-0+-0+$/.test(databaseId)) {
   throw new Error("Set GAUFAMILY_D1_ID to the database UUID for this environment");
@@ -10,9 +10,10 @@ if (!/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(databaseId ?? "") || /^
 const local = JSON.parse(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"));
 const benchmark = target === "benchmark";
 const production = target === "production";
-const reuseStaging = production && process.env.GAUFAMILY_PROMOTE_STAGING === "true";
-const name = benchmark ? "gaufamily-spa-benchmark" : reuseStaging ? "gaufamily-staging" : `gaufamily-${target}`;
-const { GAUFAMILY_SITE_URL: siteUrl, GAUFAMILY_READ_ONLY: readOnly = "true" } = process.env;
+// These existing resources serve the live site. Never point them at a staging runtime.
+const name = benchmark ? "gaufamily-spa-benchmark" : "gaufamily-staging";
+const siteUrl = production ? "https://gaufamily.io.vn" : process.env.GAUFAMILY_SITE_URL;
+const readOnly = process.env.GAUFAMILY_READ_ONLY ?? "true";
 const url = new URL(siteUrl);
 if (url.protocol !== "https:" || url.href !== `${url.origin}/` ||
     (production ? url.hostname !== "gaufamily.io.vn" : [ "gaufamily.io.vn", "www.gaufamily.io.vn" ].includes(url.hostname))) {
