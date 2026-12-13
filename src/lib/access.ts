@@ -8,14 +8,14 @@ export async function canViewFamily(request: Request) {
 // Scope rows before joining names, covers, counters or links. A standalone public
 // memory stays public. A memory born private never inherits a public photo's access.
 export function visibleRows(family: boolean) {
-  function groupAccess(kind:"place"|"milestone") {
+  function groupAccess(kind: "place" | "milestone") {
     if (family) return "";
     // An originally public group can span several albums. Losing the primary
     // link must neither reveal that album nor hide the remaining public photos.
     return `AND g.audience='public' AND (
       g.album_id IS NULL OR g.album_id IN (SELECT id FROM albums)
       OR EXISTS (SELECT 1 FROM photos p WHERE p.${kind}_id=g.id)
-      ${kind==="place" ? "OR EXISTS (SELECT 1 FROM family_place_albums l JOIN albums a ON a.id=l.album_id WHERE l.place_id=g.id)" : ""}
+      ${kind === "place" ? "OR EXISTS (SELECT 1 FROM family_place_albums l JOIN albums a ON a.id=l.album_id WHERE l.place_id=g.id)" : ""}
     )`;
   }
   return `WITH albums AS (
