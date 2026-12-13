@@ -1,6 +1,6 @@
 import { db, query, statement } from "@/lib/db";
 import { getCurrentUser } from "@/lib/user-auth";
-import { parseMemoryContribution } from "@/lib/family-contribution";
+import { isUuid, isAudience, parseMemoryContribution } from "@/lib/family-contribution";
 
 
 type Links = { album_id: string; place_id: string | null; milestone_id: string | null };
@@ -97,4 +97,22 @@ export async function POST(request: Request) {
     console.error("Family contribution metadata failed", error instanceof Error ? error.name : "unknown");
     return fail("Không thể tạo kỷ niệm. Vui lòng thử lại.", 500);
   }
+}
+
+// Confirm a new scope for the remaining files of this user's batch only.
+// Never change the album itself or duplicate the initial place/milestone.
+export async function PATCH(request:Request){
+  const user=await getCurrentUser(request);
+  if(!user)return fail("Bạn cần đăng nhập",401);
+  const input=await request.json().catch(()=>null);
+  if(!isUuid(input?.request_id)||!isUuid(input.album_id)||!isAudience(input.audience))
+    return fail("Lượt đăng không hợp lệ",400);
+  const [batch]=await query<Links>(
+    `UPDATE family_contribution_batches SET expected_audience=?4
+     WHERE user_id=?1 AND request_id=?2 AND album_id=?3
+       AND EXISTS(SELECT 1 FROM family_albums WHERE id=?3 AND audience=?4 AND archived_at IS NULL)
+       AND EXISTS(SELECT 1 FROM users WHERE id=?1 AND family_access_status='approved')
+     RETURNING album_id,place_id,milestone_id`,
+    [user.id,input.request_id,input.album_id,input.audience]);
+  return batch?Response.json({ok:true},{headers}):fail("Hãy kiểm tra lại quyền xem",409);
 }

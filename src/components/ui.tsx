@@ -39,9 +39,9 @@ export function Empty({title,children}:{title:string;children?:ReactNode}){
   return <section className="empty-scrapbook"><GauEmptyMascot width={106} height={96}/><h2>{title}</h2>{children}</section>
 }
 export function Picture({id,alt="",full=false,eager=false}:{id:string;alt?:string;full?:boolean;eager?:boolean}){
-  const [failed,setFailed]=useState(false)
-  if(failed)return <span role="img" aria-label="Không tải được ảnh" className="missing"><ImageOff/><small>Không tải được ảnh</small></span>
-  return <img src={`/api/photos/${id}${full?"":"?size=thumb"}`} alt={alt} loading={eager?"eager":"lazy"} decoding="async" fetchPriority={eager?"high":"auto"} onError={()=>setFailed(true)}/>
+  const [failed,setFailed]=useState("")
+  if(failed===id)return <span role="img" aria-label="Không tải được ảnh" className="missing"><ImageOff/><small>Không tải được ảnh</small></span>
+  return <img src={`/api/photos/${id}${full?"":"?size=thumb"}`} alt={alt} loading={eager?"eager":"lazy"} decoding="async" fetchPriority={eager?"high":"auto"} onError={()=>setFailed(id)}/>
 }
 export function AddPhotos({album}:{album?:string}){
   return <Link className="primary" href={album?"/dong-gop?album="+album:"/dong-gop"}>Thêm ảnh</Link>

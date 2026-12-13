@@ -13,3 +13,5 @@
 .stories figcaption p{margin-top:6px;white-space:pre-wrap}
 .stories figcaption a{font-weight:500;flex-shrink:0;padding-right:0}
 @media(min-width:1024px){.photo-grid{margin:0}.gallery-top{height:auto;margin-bottom:16px}}
+.modes{position:sticky;top:0;z-index:1;background:var(--bg)}
+.tile{scroll-margin-top:48px}

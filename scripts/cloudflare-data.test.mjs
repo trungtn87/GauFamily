@@ -1,3 +1,5 @@
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
@@ -68,4 +70,8 @@ test("queue both variants after deletion and orphan previews after abandoned upl
     UPDATE family_photo_uploads SET state='abandoned';
     DELETE FROM family_photos`);
   assert.deepEqual(db.prepare("SELECT object_key FROM family_photo_deletions ORDER BY object_key").all().map(r=>r.object_key),["full","small","small2"]);
+});
+
+test("import and verify a pre-0003 snapshot twice without changing access", () => {
+  execFileSync("python3", [fileURLToPath(new URL("./check-legacy-restore.py",import.meta.url))]);
 });

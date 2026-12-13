@@ -18,6 +18,7 @@ export function Gallery({title,date,description,photos,view,audience,albumId}:{
   const anchor=useRef<string|null>(null);
   const [focus,setFocus]=useEntryState("focus","");
   const list=useRef<HTMLDivElement>(null);
+  const modes=useRef<HTMLDivElement>(null);
   useLayoutEffect(()=>{
     if(!intro.current||expanded)return;
     const el=intro.current;
@@ -36,8 +37,8 @@ export function Gallery({title,date,description,photos,view,audience,albumId}:{
   },[focus]);
   function toggle(next:boolean){
     if(next===story)return;
-    if(list.current&&list.current.getBoundingClientRect().top<0)
-      anchor.current=Array.from(list.current.querySelectorAll("a[id]")).find(el=>el.getBoundingClientRect().bottom>0)?.id??null;
+    if(list.current&&list.current.getBoundingClientRect().top<44)
+      anchor.current=Array.from(list.current.querySelectorAll(".tile")).find(el=>el.getBoundingClientRect().bottom>(modes.current?.offsetHeight||0))?.id??null;
     setStory(next)
   }
   const [back,label]=view.kind==="album"?["/album","Tất cả album"]:view.kind==="place"?["/ban-do","Bản đồ"]:["/dong-thoi-gian","Dấu mốc"];
@@ -47,7 +48,7 @@ export function Gallery({title,date,description,photos,view,audience,albumId}:{
     <p className="inline">{date&&<><CalendarDays size={16}/>{formatTimelineDate(date)} · </>}{photos.length} ảnh</p>
     {description&&<><p className={expanded?"":"clamp"} ref={intro}>{description}</p>
       {(cut||expanded)&&<button className="more" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>{expanded?"Thu gọn":"Xem thêm"}</button>}</>}
-    {photos.length?<><div className="modes" role="group" aria-label="Cách xem">
+    {photos.length?<><div ref={modes} className="modes" role="group" aria-label="Cách xem">
       <button aria-pressed={!story} onClick={()=>toggle(false)}><Grid3X3 size={17}/>Ảnh</button>
       <button aria-pressed={story} onClick={()=>toggle(true)}><Images size={17}/>Ảnh và lời kể</button>
     </div>

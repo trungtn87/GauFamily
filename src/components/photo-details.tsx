@@ -10,13 +10,13 @@ import "./viewer.css";
 
 type Detail=NonNullable<Awaited<ReturnType<typeof photoView>>>;
 type Comment={id:string;body:string;author_id:string;author_name:string;created_at:string};
-const drafts=new Map<string,string>();
+const drafts=new Map<string,{body:string;request_id:string}>();
 
 function Comments({photo:p}:{photo:Detail}){
   const path="/api/photos/"+p.id+"/comments",key=p.userId+":"+p.id;
   const [rows,setRows]=useState<Comment[]>([]),[attempt,retry]=useState(0);
   const [status,setStatus]=useState("loading"),[error,setError]=useState("");
-  const [body,setBody]=useState(drafts.get(key)||""),[posting,setPosting]=useState(false);
+  const [body,setBody]=useState(drafts.get(key)?.body||""),[posting,setPosting]=useState(false);
   useEffect(()=>{
     const controller=new AbortController();
     fetch(path,{signal:controller.signal}).then(r=>{if(!r.ok)throw Error();return r.json()})
@@ -29,10 +29,10 @@ function Comments({photo:p}:{photo:Detail}){
     if(!body.trim()||posting)return;
     setPosting(true);setError("");
     try{
-      const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({body})});
+      const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(drafts.get(key))});
       if(!r.ok)throw Error();
       const {comment}=await r.json();
-      setRows(list=>[...list,comment]);setBody("");drafts.delete(key)
+      setRows(list=>list.some(row=>row.id===comment.id)?list:[...list,comment]);setBody("");drafts.delete(key)
     }catch{setError("Chưa gửi được. Hãy thử lại.")}
     finally{setPosting(false)}
   }
@@ -45,7 +45,7 @@ function Comments({photo:p}:{photo:Detail}){
     }catch{setError("Không xóa được bình luận.")}
   }
   return <div className="chat">
-    <div className="messages">
+    <div className="messages" aria-live="polite">
     {status==="loading"?<p>Đang tải bình luận…</p>:status==="error"?<button className="secondary" onClick={()=>retry(n=>n+1)}>Thử lại</button>:
      rows.length?<strong>{rows.length} bình luận</strong>:<p>Chưa có bình luận.</p>}
     {rows.map(c=><article key={c.id}><b>{c.author_name.slice(0,1)}</b><div><strong>{c.author_name}</strong> <time>{new Date(c.created_at).toLocaleTimeString("vi-VN",{hour:"2-digit",minute:"2-digit"})}</time>
@@ -53,7 +53,7 @@ function Comments({photo:p}:{photo:Detail}){
     </div>
     {error&&<p role="alert">{error}</p>}
     {p.canComment?<form onSubmit={post} className="compose">
-      <textarea aria-label="Viết bình luận" placeholder="Viết bình luận…" maxLength={2000} rows={1} value={body} disabled={posting} onChange={e=>{setBody(e.target.value);drafts.set(key,e.target.value)}}/>
+      <textarea aria-label="Viết bình luận" placeholder="Viết bình luận…" maxLength={2000} rows={1} value={body} disabled={posting} onChange={e=>{setBody(e.target.value);drafts.set(key,{body:e.target.value,request_id:crypto.randomUUID()})}}/>
       <button className="icon" aria-label="Gửi bình luận" disabled={posting||!body.trim()||status!=="ready"}>{posting?"…":<Send size={20}/>}</button>
     </form>:<Link className="back" href={"/dang-nhap?returnTo="+encodeURIComponent(location.pathname+location.search)}>Đăng nhập để bình luận</Link>}
   </div>
@@ -71,7 +71,7 @@ export function PhotoDetails(p:Detail){
   const go=useCallback((href:string|null)=>{
     if(href)navigate(href,{replace:true,state:{internal:location.state?.internal,expanded}})
   },[navigate,location.state,expanded]);
-  const modal=panel==="edit"||(!wide&&panel==="comments");
+  const modal=(p.canEdit&&panel==="edit")||(!wide&&panel==="comments");
   useEffect(()=>{
     const media=matchMedia("(min-width:1024px)");
     const resize=()=>setWide(media.matches);
@@ -117,7 +117,7 @@ export function PhotoDetails(p:Detail){
         onTouchCancel={()=>touch.current=null}
         onTouchEnd={e=>{
           const start=touch.current;touch.current=null;
-          if(!start||modal||(visualViewport?.scale??1)>1||e.touches.length)return;
+          if(!start||modal||document.activeElement?.matches("input,textarea,select")||(window.visualViewport?.scale??1)>1||e.touches.length)return;
           const end=e.changedTouches[0],direction=horizontalSwipe(start,{x:end.clientX,y:end.clientY});
           if(direction)go(direction==="next"?p.nextHref:p.previousHref)
         }}>

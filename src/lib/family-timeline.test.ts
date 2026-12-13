@@ -9,6 +9,7 @@ const milestone = (id: string, event_date: string): Milestone => ({
   title: id,
   details: "",
   album_id: null,
+  photo_count:0,cover_id:null,
 });
 
 test("groups real milestones into descending year/month branches", () => {

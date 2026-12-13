@@ -19,7 +19,7 @@ export async function PATCH(request:Request, params: {id:string}) {
   if(title.length>150||caption.length>2000)return fail("Tên hoặc mô tả quá dài",400);
   try {
     const rows=await query(
-      "UPDATE family_photos SET title=?2,caption=?3 WHERE id=?1 AND (?4 OR uploaded_by=?5) RETURNING id",
+      "UPDATE family_photos SET title=?2,caption=?3 WHERE id=?1 AND (?4 OR (uploaded_by=?5 AND status='approved' AND album_id IN (SELECT id FROM family_albums WHERE archived_at IS NULL) AND EXISTS (SELECT 1 FROM users WHERE id=?5 AND family_access_status='approved'))) RETURNING id",
       [id,title,caption,admin,user?.id||""]
     );
     if(!rows.length)return fail("Không tìm thấy ảnh hoặc không có quyền sửa",404);

@@ -173,6 +173,21 @@ export async function checkUI({origin,user,admin,links,id,jsonRequest,request}){
     await go("/anh/"+first);
     assert.equal(await btn("Xem ảnh trước").count(),0);
     await btn("Mở rộng").click();await p.keyboard.press("Escape");await btn("Mở rộng").waitFor();
+    const cdp=await ctx.newCDPSession(p);
+    async function swipe(){
+      for (const [type,x] of [["touchStart",260],["touchMove",200],["touchMove",120],["touchEnd",0]]) {
+        await cdp.send("Input.dispatchTouchEvent",{type,touchPoints:x?[{x,y:235}]:[]});
+      }
+    }
+    await cdp.send("Emulation.setPageScaleFactor",{pageScaleFactor:2});
+    assert.ok(await p.evaluate(()=>visualViewport.scale>1));
+    await swipe();
+    await cdp.send("Emulation.setPageScaleFactor",{pageScaleFactor:1});
+    await p.getByText("1 / 20",{exact:true}).waitFor();
+    await swipe();
+    await p.getByText("2 / 20",{exact:true}).waitFor();
+    await p.keyboard.press("ArrowLeft");
+    await p.getByText("1 / 20",{exact:true}).waitFor();
     async function edit(title,caption,action){
       await btn("Sửa thông tin").click();await p.getByLabel("Tên ảnh").fill(title);
       await p.getByLabel("Lời kể").fill(caption);await btn(action).click();
@@ -181,11 +196,11 @@ export async function checkUI({origin,user,admin,links,id,jsonRequest,request}){
     await edit("Hủy","Hủy","Hủy");await edit("Đã lưu","Lời kể mới","Lưu");await edit("Bỏ","Bỏ","Hủy");
     await p.getByRole("heading",{name:"Đã lưu"}).waitFor();await p.getByText("Lời kể mới").waitFor();
     await btn("Bình luận").click();
-    await p.getByText("Chưa có bình luận.").waitFor();await p.route("**/comments",r=>r.abort(),{times:1});
+    await p.getByText("Chưa có bình luận.").waitFor();await p.route("**/comments",async r=>{await r.fetch();await r.abort()},{times:1});
     const comment=p.getByLabel("Viết bình luận");
     await comment.fill("Lời nhắn");await btn("Gửi bình luận").click();
     await p.getByRole("alert").waitFor();assert.equal(await comment.inputValue(),"Lời nhắn");
-    await btn("Gửi bình luận").click();await p.getByText("1 bình luận").waitFor();
+    await btn("Gửi bình luận").click();await p.getByText("1 bình luận").waitFor();assert.equal((await json("/api/photos/"+first+"/comments")).comments.length,1);
     await p.keyboard.press("Escape");await btn("Quay lại").click();await p.locator(".photo-grid").waitFor();
     assert.equal(new URL(p.url()).pathname,"/album/"+a.id);
     for(const [kind,group] of [["place",links.place_id],["milestone",links.milestone_id]]){
@@ -205,6 +220,63 @@ export async function checkUI({origin,user,admin,links,id,jsonRequest,request}){
     await p.locator(".year button").first().click();await p.locator(".year button").first().click();
     await p.locator("article").filter({hasText:"Fixture milestone"}).getByText("Xem 21 ảnh").click();
     await btn("Dấu mốc").click();await p.getByText("Xem 21 ảnh").waitFor();
+    const empty=await jsonRequest("/api/family/contributions","POST",{
+      request_id:randomUUID(),album:{mode:"existing",id:a.id},
+      milestone:{mode:"new",title:"Chưa có ảnh",event_date:"2026-01-13"}
+    },user);
+    assert.equal(empty.status,201);
+    await go("/ky-niem/thoi-gian/"+(await empty.json()).milestone_id);
+    await p.getByText("Chưa có ảnh tại đây").waitFor();
+    assert.equal(await p.locator(".tile").count(),0);
+    await go("/anh/"+one.photos.at(-1).id);
+    assert.equal(await btn("Xem ảnh tiếp theo").count(),0);
+    await p.getByText("20 / 20").waitFor();
+    await p.keyboard.press("ArrowRight");
+    await p.getByText("20 / 20").waitFor();
+    await go("/anh/"+first);
+    const delayed="**/api/view/photos/"+one.photos[1].id+"*";
+    let release;
+    const hold=new Promise(resolve=>{release=resolve});
+    await p.route(delayed,async route=>{await hold;await route.continue()});
+    const pending=p.waitForRequest(delayed);
+    await btn("Xem ảnh 2").click();
+    await pending;
+    await btn("Xem ảnh 4").click();
+    await p.getByText("4 / 20").waitFor();
+    release();
+    await p.unroute(delayed);
+    assert.equal(new URL(p.url()).pathname,"/anh/"+one.photos[3].id);
+    await ctx.clearCookies();
+    await go("/anh/"+first);
+    assert.equal(await btn("Sửa thông tin").count(),0);
+    await btn("Bình luận").click();
+    await p.getByText("Đăng nhập để bình luận").waitFor();
+    assert.equal(await comment.count(),0);
+    await auth(user);
+    await patch({audience:"family"});
+    for(const [kind,group] of [["dia-diem",links.place_id],["thoi-gian",links.milestone_id]]){
+      const data=await (await request("/api/view/memories/"+kind+"/"+group)).json();
+      assert.equal(data.photos.length,20);
+      assert.ok(!JSON.stringify(data).includes(album));
+    }
+    await patch({audience:"public"});
+    await auth(admin);
+    await go("/admin");
+    await p.getByRole("button",{name:"Quản lý kỷ niệm"}).first().click();
+    for(const [label,confirm,scope] of [["Gia đình","Xác nhận chuyển về Gia đình","family"],["Công khai","Xác nhận công khai","public"]]){
+      await p.locator(".admin-content-row").filter({hasText:title}).first().getByText("Sửa",{exact:true}).click();
+      await p.locator("dialog").getByText(label,{exact:true}).click();
+      await btn("Lưu thay đổi").click();
+      await btn(confirm).waitFor();
+      await p.keyboard.press("Escape");
+      await btn("Lưu thay đổi").waitFor();
+      assert.notEqual((await json("/api/view/albums/"+a.id)).audience,scope);
+      await btn("Lưu thay đổi").click();
+      await btn(confirm).click();
+      await p.locator("dialog").first().waitFor({state:"detached"});
+      assert.equal((await json("/api/view/albums/"+a.id)).audience,scope);
+    }
+    console.log("T09 mixed groups and admin confirmation in both directions passed");
     await p.route("**/api/photos/*?size=thumb",r=>r.abort());
     await go("/album/"+a.id);await p.locator(".missing").first().waitFor();
     assert.deepEqual(errors,[]);

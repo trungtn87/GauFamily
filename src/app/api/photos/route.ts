@@ -105,13 +105,13 @@ export async function POST(request: Request) {
     ))[0];
     if (!intent) {
       const active = await query("SELECT id FROM family_albums WHERE id=?1 AND archived_at IS NULL", [albumId]);
-      return active.length ? fail("Lượt đóng góp không còn hợp lệ; hãy tải lại trang", 409) : fail("Không tìm thấy album", 404);
+      return active.length ? fail("Album hoặc quyền xem đã thay đổi. Hãy thử lại để kiểm tra.", 409) : fail("Không tìm thấy album", 404);
     }
     if (intent.thumb_sha256 !== thumbHash || intent.sha256 !== sha256 || intent.album_id !== albumId || intent.state === "abandoned") {
       return fail("Lượt tải ảnh không còn hợp lệ; hãy chọn lại ảnh", 409);
     }
     if (intent.state === "committed") {
-      const [exists] = await query("SELECT id FROM family_photos WHERE id=?1", [intent.photo_id]);
+      const [exists] = await query("SELECT p.id FROM family_photos p JOIN family_albums a ON a.id=p.album_id WHERE p.id=?1 AND a.archived_at IS NULL", [intent.photo_id]);
       return exists ? success(intent.photo_id) : fail("Ảnh đã bị xóa", 404);
     }
 

@@ -5,14 +5,14 @@
 .viewer>header>button{padding-left:8px}
 .viewer>header strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 .stage{position:relative;min-height:0}
-.canvas{position:absolute;inset:0;height:100%;width:100%;touch-action:pan-y pinch-zoom}
+.canvas{position:absolute;inset:0;height:100%;width:100%;touch-action:manipulation}
 .canvas img{object-fit:contain}
 .step{position:absolute;top:calc(50% - 22px);width:44px;justify-content:center;border-radius:50%;background:#19171545}
 .prev{left:4px}.next{right:4px}
 .strip{position:relative;display:flex;gap:10px;overflow-x:auto;padding:8px;scrollbar-width:none;justify-self:center;max-width:100%}
 .strip button{flex:0 0 clamp(44px,13vw,70px);height:clamp(44px,13vw,70px);border-radius:9px;overflow:hidden}
 .strip [aria-current]{outline:3px solid white;outline-offset:2px}
-.viewer aside{padding:12px 20px 24px;max-height:32dvh;overflow:auto;min-width:0}
+.viewer aside{padding:12px 20px 24px;max-height:34dvh;min-height:min(28dvh,230px);overflow:auto;min-width:0}
 .viewer small{color:#f2e8dd}.viewer h1{font-size:1.25rem;margin:8px 0 12px}
 .details p,.messages p{white-space:pre-wrap;margin-bottom:8px}
 .details .row{margin-top:26px;border-top:1px solid #ffffff33;padding-top:12px;font-size:.875rem}
@@ -43,4 +43,4 @@
  .viewer aside .compose{background:#ffffff0f;border-color:#ffffff55}
  .viewer aside textarea::placeholder,.viewer aside [role=alert]{color:#f2dfd3}
 }
-@media(max-height:540px) and (max-width:1023px){.viewer>header{height:46px}.viewer aside{max-height:24dvh}.strip button{height:44px;flex-basis:44px}}
+@media(max-height:540px) and (max-width:1023px){.viewer>header{height:46px}.viewer aside{max-height:24dvh;min-height:0}.strip button{height:44px;flex-basis:44px}}

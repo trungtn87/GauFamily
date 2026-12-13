@@ -162,6 +162,7 @@ export function AdminDashboard({ authenticated, albums, photos }: Props) {
               <Icon size={17} aria-hidden="true" /> {label}
             </button>
           ))}
+          <button type="button" onClick={()=>void logout()}><LogOut size={18}/>Đăng xuất Admin</button>
         </nav>
 
         {section === "overview" && <>

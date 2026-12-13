@@ -127,3 +127,6 @@ body:has(dialog[open]){overflow:hidden}
 .profile-item svg:nth-child(2){margin-left:auto;width:18px}
 .account-panel{text-align:center;gap:24px}
 .more{color:var(--brand);display:flex;align-items:center;gap:6px;min-height:44px;font-weight:700}
+.bottom a,.profile-item,.icon,.primary,.secondary,button{touch-action:manipulation}
+.sheet input[type=date]{max-width:58%}
+@media(max-width:599px){.phone-head,.gallery-top,.upload-head{margin-top:env(safe-area-inset-top)}}

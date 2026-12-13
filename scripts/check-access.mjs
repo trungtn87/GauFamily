@@ -12,6 +12,10 @@ export async function checkAccess({groupCount,request,jsonRequest,admin,user,fix
   assert.notEqual(fallback.headers.get("etag"),etag["If-None-Match"]);
   assert.deepEqual(Buffer.from(await fallback.arrayBuffer()),bytes);
   const title="Private "+randomUUID();
+  const adminAlbum={type:"album",title:"Admin "+title};
+  assert.equal((await jsonRequest("/api/admin/family","POST",{...adminAlbum,audience:"bad"},admin)).status,400);
+  assert.equal((await jsonRequest("/api/admin/family","POST",adminAlbum,admin)).status,201);
+  assert.equal((await json("/api/view/albums",admin)).find(a=>a.title===adminAlbum.title).audience,"family");
   const batch=randomUUID();
   const newAlbum={mode:"new",title};
   assert.equal((await create({...newAlbum,audience:"bad"})).status,400);

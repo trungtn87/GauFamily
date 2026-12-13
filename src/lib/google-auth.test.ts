@@ -62,3 +62,9 @@ test('OAuth success and error pages use public origin in production', () => {
     if (previous === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = previous;
   }
 });
+test("return to the intended contribution album only for a valid UUID",()=>{
+ const target="/dong-gop?album=00000000-0000-0000-0000-000000000001";
+ assert.equal(safeReturnTo(target+"&unrelated=1"),target);
+ assert.equal(safeReturnTo("/dong-gop?album=abc"),"/dong-gop");
+ assert.equal(safeReturnTo("/a/..//invalid.example"),"/tai-khoan");
+})

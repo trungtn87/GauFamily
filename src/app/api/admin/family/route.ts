@@ -36,7 +36,7 @@ export async function GET(request: Request){
   if(!(isAdmin(request))) return fail("Không có quyền",401);
   try {
     const [albums,places,milestones]=await Promise.all([
-      query("SELECT id,title,description,event_date,audience,(SELECT id FROM family_photos WHERE album_id=family_albums.id AND status='approved' ORDER BY created_at,id LIMIT 1) cover_id,archived_at,created_at,(SELECT count(*) FROM family_photos WHERE album_id=family_albums.id) AS photo_count FROM family_albums ORDER BY created_at DESC LIMIT 1000"),
+      query("SELECT id,title,description,event_date,audience,(SELECT id FROM family_photos WHERE album_id=family_albums.id AND status='approved' ORDER BY created_at,id LIMIT 1) cover_id,archived_at,created_at,(SELECT count(*) FROM family_photos WHERE album_id=family_albums.id AND status='approved') AS photo_count FROM family_albums ORDER BY created_at DESC LIMIT 1000"),
       query("SELECT id,title,latitude,longitude,visited_on,album_id FROM family_places ORDER BY created_at DESC LIMIT 1000"),
       query("SELECT id,title,details,event_date,album_id FROM family_milestones ORDER BY event_date DESC LIMIT 1000")
     ]);

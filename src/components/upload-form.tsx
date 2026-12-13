@@ -1,5 +1,5 @@
 import {lazy,Suspense,useEffect,useRef,useState,type ChangeEvent} from "react";
-import {useLocation,useNavigate,useBlocker,useBeforeUnload} from "react-router-dom";
+import {useLocation,useNavigate,useBlocker,useBeforeUnload,useRevalidator} from "react-router-dom";
 import {CalendarDays,Check,ChevronDown,ChevronRight,CircleAlert,Images,MapPin,PencilLine,Plus,RefreshCw,X} from "lucide-react";
 import type {Album,Place,Milestone} from "@/lib/family";
 import {PHOTO_MAX_BYTES} from "@/lib/photo-webp";
@@ -18,7 +18,7 @@ const relation=(id:string,fields:object)=>id==="new"?{mode:"new",...fields}:id?{
 
 export function UploadHeader({result=false}){
   const location=useLocation(),navigate=useNavigate();
-  return <div className="upload-head"><button className="icon" aria-label="Đóng" onClick={()=>location.state?.internal?navigate(-1):navigate("/",{replace:true})}><X/></button>
+  return <div className="upload-head"><button className="icon" aria-label="Đóng trang thêm ảnh" onClick={()=>location.state?.internal?navigate(-1):navigate("/",{replace:true})}><X/></button>
     <h1>{result?"Kết quả đăng ảnh":"Thêm ảnh"}</h1></div>
 }
 
@@ -27,6 +27,9 @@ type Uploaded=Record<string,string>;
 type Props={albums:Album[];places:Place[];milestones:Milestone[];selected:string|null;reset:()=>void};
 
 export function UploadForm({albums,places,milestones,selected,reset}:Props){
+  const {revalidate}=useRevalidator();
+  const cancelled=useRef(false);
+  const [confirmAlbum,setConfirmAlbum]=useState<Destination>();
   const [album,setAlbum]=useState<Destination|undefined>(()=>albums.find(a=>a.id===selected));
   const [items,setItems]=useState<Selection[]>([]),[date,setDate]=useState(today),[caption,setCaption]=useState("");
   const [place,setPlace]=useState(""),[event,setEvent]=useState(""),[pin,setPin]=useState<MemoryPin|null>(null);
@@ -43,7 +46,11 @@ export function UploadForm({albums,places,milestones,selected,reset}:Props){
   const dirty=!done&&Boolean(total||caption||place||event||album&&!album.id);
   const blocker=useBlocker(dirty);
   useBeforeUnload(e=>{if(dirty){e.preventDefault();e.returnValue=true}});
-  useEffect(()=>{const active=urls.current;return ()=>active.forEach(url=>URL.revokeObjectURL(url))},[]);
+  useEffect(()=>{
+    const active=urls.current;
+    cancelled.current=false;
+    return ()=>{cancelled.current=true;active.forEach(url=>URL.revokeObjectURL(url))}
+  },[]);
   function add(e:ChangeEvent<HTMLInputElement>){
     const files=Array.from(e.target.files||[]);e.target.value="";
     if(!files.length)return;
@@ -75,15 +82,17 @@ export function UploadForm({albums,places,milestones,selected,reset}:Props){
     try{
       if(album.id||target){
         const check=await fetch("/api/view/albums/"+(target||album.id));
-        if(check.status===404){if(!target)setAlbum(undefined);throw Error(gone)}
+        if(check.status===404){if(!target)setAlbum(undefined);revalidate();throw Error(gone)}
         if(!check.ok)throw Error("Không kiểm tra được quyền xem. Hãy thử lại.");
         const current=await check.json();
         if(current.audience!==album.audience){
-          if(!target)setAlbum(undefined);
-          throw Error(target?"Album đã đổi quyền. Hãy kết thúc lượt này và chọn lại các ảnh chưa đăng.":changed)
+          if(!target){setAlbum(undefined);revalidate()}
+          else setConfirmAlbum(current);
+          throw Error(changed)
         }
       }
       if(!target){
+        if(cancelled.current)return;
         const payload=JSON.stringify({
           album:album.id?{mode:"existing",id:album.id,audience:album.audience}:{...album,mode:"new"},
           place:relation(place,{title:placeName,...pin,visited_on:date}),
@@ -93,7 +102,7 @@ export function UploadForm({albums,places,milestones,selected,reset}:Props){
         const r=await fetch("/api/family/contributions",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...JSON.parse(payload),request_id:request.current.id})});
         const data=await r.json();
         if(!r.ok){
-          if(r.status===409||r.status===404)setAlbum(undefined);
+          if(r.status===409||r.status===404){setAlbum(undefined);revalidate()}
           throw Error(data.error||"Chưa lưu được thông tin. Hãy thử lại.")
         }
         target=data.album_id;setAlbumId(target)
@@ -101,9 +110,11 @@ export function UploadForm({albums,places,milestones,selected,reset}:Props){
       setPhase("sending");setProcessed(count);setFailures({});
       const result={...saved},errors:Uploaded={};
       for(const item of items){
+        if(cancelled.current)return;
         if(saved[item.id])continue;
         try{
           const encoded=bytes.current.get(item.id)??await preparePhoto(item.file);
+          if(cancelled.current)return;
           bytes.current.set(item.id,encoded);
           const body=new FormData();
           body.set("image",encoded.image,"photo.webp");body.set("thumb",encoded.thumb,"small.webp");
@@ -116,11 +127,23 @@ export function UploadForm({albums,places,milestones,selected,reset}:Props){
           errors[item.id]=e instanceof DOMException?"Không đọc được ảnh. Hãy chọn tệp khác ở lượt mới.":e instanceof TypeError?"Mất kết nối khi gửi.":e instanceof Error?e.message:"Không gửi được."
         }finally{setProcessed(n=>n+1)}
       }
+      if(cancelled.current)return;
       setFailures(errors);setPhase(Object.keys(errors).length?"partial":"done");window.scrollTo(0,0)
     }catch(e){
       setMessage(e instanceof TypeError?"Mất kết nối. Hãy thử lại.":e instanceof Error?e.message:"Chưa thể đăng ảnh.");
-      setPhase(target?"partial":"select")
+      setPhase(target?"partial":"select");window.scrollTo(0,0)
     }finally{inFlight.current=false}
+  }
+  async function acceptChange(next:Destination){
+    if(inFlight.current)return;
+    inFlight.current=true;
+    try{
+      const r=await fetch("/api/family/contributions",{method:"PATCH",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({request_id:request.current?.id,album_id:albumId,audience:next.audience})});
+      if(!r.ok)throw Error();
+      setAlbum(next);setMessage("")
+    }catch{setMessage("Không thể xác nhận quyền xem. Vui lòng thử lại.")}
+    finally{setConfirmAlbum(undefined);inFlight.current=false}
   }
   const posts=items.map(item=>saved[item.id]).filter(Boolean);
   return <>
@@ -172,6 +195,12 @@ export function UploadForm({albums,places,milestones,selected,reset}:Props){
     {edit&&<EditPhoto item={edit} close={()=>setEdit(null)} save={next=>{setItems(items.map(i=>i.id===next.id?next:i));setEdit(null)}} remove={()=>{
       URL.revokeObjectURL(edit.url);urls.current.delete(edit.url);setItems(items.filter(i=>i.id!==edit.id));setEdit(null);if(total===1)setSheet("")
     }}/>}
+    {confirmAlbum&&<Sheet title="Quyền xem đã thay đổi" close={()=>setConfirmAlbum(undefined)}>
+      <div className="stack"><strong>{confirmAlbum.title}</strong><Access value={confirmAlbum.audience} note/>
+        <p>Ảnh còn lại sẽ hiển thị theo quyền mới khi bạn thử lại.</p>
+        <button className="primary" onClick={()=>acceptChange(confirmAlbum)}>Xác nhận quyền mới</button>
+        <button className="secondary" onClick={()=>setConfirmAlbum(undefined)}>Hủy</button>
+      </div></Sheet>}
     {blocker.state==="blocked"&&<Sheet title="Rời lượt đăng?" close={()=>blocker.reset()}>
       <div className="stack"><p>Ảnh đã đăng vẫn được giữ. Bạn sẽ mất những ảnh và lời kể chưa gửi.</p>
         <button className="primary" onClick={()=>blocker.reset()}>Ở lại</button>
