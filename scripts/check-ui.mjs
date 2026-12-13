@@ -137,6 +137,8 @@ export async function checkUI({ origin, user, admin, links, id, jsonRequest, req
     assert.deepEqual(await p.locator(".progress article strong").allTextContents(), ["Ảnh 3", "Ảnh 5"]);
     await btn("Xem 18 ảnh đã đăng").click();
     await p.keyboard.press("Escape");
+    await btn("Kết thúc lượt này").click();
+    await btn("Ở lại").click();
     await btn("Thử lại 2 ảnh").click();
     await p.getByText("Đã đăng đủ 20 ảnh").waitFor();
     assert.equal(sent, 22);

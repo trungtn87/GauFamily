@@ -18,12 +18,19 @@ export default function Layout() {
     const refresh = () => {
       if (!document.hidden) revalidate();
     };
-    const restore = (e: PageTransitionEvent) => {
-      if (e.persisted) refresh();
+    // A restored document could have been captured before logout. Hide its
+    // old DOM before freezing, and start with fresh loaders on restoration.
+    const freeze = (e: PageTransitionEvent) => {
+      if (e.persisted) document.documentElement.style.visibility = "hidden";
     };
+    const restore = (e: PageTransitionEvent) => {
+      if (e.persisted) window.location.reload();
+    };
+    window.addEventListener("pagehide", freeze);
     window.addEventListener("pageshow", restore);
     document.addEventListener("visibilitychange", refresh);
     return () => {
+      window.removeEventListener("pagehide", freeze);
       window.removeEventListener("pageshow", restore);
       document.removeEventListener("visibilitychange", refresh);
     };

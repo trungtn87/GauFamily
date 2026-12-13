@@ -14,6 +14,10 @@
   overflow: hidden;
 }
 .modes {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg);
   display: flex;
   margin-block: 16px 14px;
   gap: 4px;
@@ -33,13 +37,8 @@
   background: #f2e9df;
   font-weight: 700;
 }
-.photo-grid {
-  display: grid;
-  grid-template-columns: repeat(var(--photo-cols), minmax(0, 1fr));
-  gap: 4px;
-  margin-inline: calc(10px - var(--edge));
-}
 .tile {
+  scroll-margin-top: 48px;
   display: block;
   aspect-ratio: 1;
   background: var(--line);
@@ -70,20 +69,8 @@
   padding-right: 0;
 }
 @media (min-width: 1024px) {
-  .photo-grid {
-    margin: 0;
-  }
   .gallery-top {
     height: auto;
     margin-bottom: 16px;
   }
-}
-.modes {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  background: var(--bg);
-}
-.tile {
-  scroll-margin-top: 48px;
 }

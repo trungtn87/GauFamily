@@ -1,4 +1,4 @@
-import {safeReturnTo} from "@/lib/google-auth";
+import { safeReturnTo } from "@/lib/google-auth";
 import Link from "@/components/link";
 import { useSearchParams } from "react-router-dom";
 import { GauEmptyMascot } from "@/components/gau-mascot";
@@ -7,10 +7,11 @@ export const metadata = { title: "Đăng nhập | Gia đình Gấu" };
 
 export default function Login() {
   const [params] = useSearchParams();
-  const target=safeReturnTo(params.get("returnTo"));
+  const target = safeReturnTo(params.get("returnTo"));
   const error = params.get("error");
   const messages: Record<string, string> = {
-    pending: "Tài khoản Google của bạn đã được ghi nhận và đang chờ Admin duyệt. Sau khi được duyệt, hãy đăng nhập lại.",
+    pending:
+      "Tài khoản Google của bạn đã được ghi nhận và đang chờ Admin duyệt. Sau khi được duyệt, hãy đăng nhập lại.",
     rejected: "Yêu cầu tham gia đã bị từ chối. Vui lòng liên hệ quản trị viên gia đình.",
     blocked: "Tài khoản đã bị khóa. Vui lòng liên hệ quản trị viên gia đình.",
     auth_failed: "Không thể hoàn tất đăng nhập do sự cố hệ thống. Vui lòng thử lại.",
@@ -21,7 +22,7 @@ export default function Login() {
     invalid_identity: "Không thể xác minh tài khoản Google. Vui lòng thử lại.",
     invalid_callback: "Đường dẫn đăng nhập không hợp lệ. Vui lòng bắt đầu lại.",
     account_failed: "Không thể lưu tài khoản vào cơ sở dữ liệu. Vui lòng báo quản trị viên.",
-    cancelled: "Bạn đã hủy đăng nhập Google."
+    cancelled: "Bạn đã hủy đăng nhập Google.",
   };
   return (
     <main className="wrap narrow">
@@ -29,19 +30,20 @@ export default function Login() {
         <div className="account-header">
           <GauEmptyMascot width={88} height={80} />
           <div>
-
             <h1>Đăng nhập Gia đình Gấu</h1>
           </div>
         </div>
         <p>
-          Thành viên được duyệt có thể xem album Gia đình, thêm ảnh và bình luận. Ai cũng có thể xem album Công khai.
+          Thành viên được duyệt có thể xem album Gia đình, thêm ảnh và bình luận. Ai cũng có thể xem album Công
+          khai.
         </p>
-        {error && <p role="status" className="status">{messages[error]||"Không thể đăng nhập. Vui lòng thử lại."}</p>}
+        {error && (
+          <p role="status" className="status">
+            {messages[error] || "Không thể đăng nhập. Vui lòng thử lại."}
+          </p>
+        )}
         <div className="empty-actions">
-          <a
-            className="primary"
-            href={"/api/auth/google/start?returnTo="+encodeURIComponent(target)}
-          >
+          <a className="primary" href={"/api/auth/google/start?returnTo=" + encodeURIComponent(target)}>
             Tiếp tục với Google
           </a>
           <Link className="secondary" href={target}>

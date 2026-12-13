@@ -476,6 +476,9 @@ export function UploadForm({ albums, places, milestones, selected, reset }: Prop
                     </button>
                   )}
                   {message && <p role="alert">{message}</p>}
+                  <button className="more" onClick={() => setSheet("finish")}>
+                    Kết thúc lượt này
+                  </button>
                 </>
               )}
             </section>
@@ -517,6 +520,22 @@ export function UploadForm({ albums, places, milestones, selected, reset }: Prop
       {sheet === "all" && !edit && (
         <Sheet title={`Đã chọn ${total} ảnh`} close={() => setSheet("")}>
           <Thumbnails items={items} edit={setEdit} />
+        </Sheet>
+      )}
+      {sheet === "finish" && (
+        <Sheet title="Kết thúc lượt đăng?" close={() => setSheet("")}>
+          <div className="stack">
+            <p>
+              {count > 0 && <>Giữ nguyên {count} ảnh đã đăng. </>}Bỏ {total - count} ảnh chưa gửi và lời kể của các
+              ảnh đó để chọn lại ở lượt mới.
+            </p>
+            <button className="primary" onClick={reset}>
+              Kết thúc và chọn lại
+            </button>
+            <button className="secondary" onClick={() => setSheet("")}>
+              Ở lại
+            </button>
+          </div>
         </Sheet>
       )}
       {sheet === "saved" && (

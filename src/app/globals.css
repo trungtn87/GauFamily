@@ -377,8 +377,7 @@ select {
   font-weight: 700;
   flex-shrink: 0;
 }
-.album-grid,
-.photo-grid {
+.album-grid {
   display: grid;
   grid-template-columns: repeat(var(--album-cols), minmax(0, 1fr));
   gap: 20px 12px;
@@ -580,7 +579,14 @@ body:has(dialog[open]) {
   margin: 76px 0 30px;
   aspect-ratio: 354/266;
 }
+.photo-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--photo-cols), minmax(0, 1fr));
+  gap: 4px;
+  margin-inline: calc(10px - var(--edge));
+}
 .skeleton-photo {
+  border-radius: 7px;
   aspect-ratio: 1;
 }
 @media (max-width: 359px) {
@@ -649,6 +655,9 @@ body:has(dialog[open]) {
     display: block;
     border-bottom: 1px solid var(--line);
     margin-bottom: 28px;
+  }
+  .photo-grid {
+    margin: 0;
   }
   .desktop-head > .wrap {
     height: 94px;

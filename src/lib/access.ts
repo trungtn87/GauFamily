@@ -13,7 +13,10 @@ export function visibleRows(family: boolean) {
     // An originally public group can span several albums. Losing the primary
     // link must neither reveal that album nor hide the remaining public photos.
     return `AND g.audience='public' AND (
-      g.album_id IS NULL OR g.album_id IN (SELECT id FROM albums)
+      (g.album_id IS NULL
+        AND NOT EXISTS (SELECT 1 FROM family_photos p WHERE p.${kind}_id=g.id)
+        ${kind === "place" ? "AND NOT EXISTS (SELECT 1 FROM family_place_albums l WHERE l.place_id=g.id)" : ""})
+      OR g.album_id IN (SELECT id FROM albums)
       OR EXISTS (SELECT 1 FROM photos p WHERE p.${kind}_id=g.id)
       ${kind === "place" ? "OR EXISTS (SELECT 1 FROM family_place_albums l JOIN albums a ON a.id=l.album_id WHERE l.place_id=g.id)" : ""}
     )`;
