@@ -1,30 +1,30 @@
 name: Cloudflare deploy
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
-      target:
-        type: choice
-        options: [staging, production]
-        default: staging
-        required: true
       apply_d1_migrations:
         type: boolean
         default: false
-        description: Apply an explicitly approved schema migration
-  push:
-    branches: [main]
+        description: Apply pending production D1 migrations after backup
 
 permissions:
   contents: read
 
 jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/ci.yml
+
   deploy:
-    if: github.event_name == 'workflow_dispatch' || vars.GAUFAMILY_PRODUCTION_ENABLED == 'true'
+    needs: check
     runs-on: ubuntu-latest
-    environment: ${{ inputs.target || 'production' }}
+    # Existing credentials and D1/R2 are named staging. The runtime is production.
+    environment: staging
     concurrency:
-      group: gaufamily-deploy-${{ inputs.target || 'production' }}
+      group: gaufamily-deploy-production
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v7
@@ -34,31 +34,41 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run workers:build
-      - name: Configure environment
+      - name: Configure production
         env:
           GAUFAMILY_D1_ID: ${{ vars.GAUFAMILY_D1_ID }}
-          GAUFAMILY_SITE_URL: ${{ vars.GAUFAMILY_SITE_URL }}
-          GAUFAMILY_READ_ONLY: ${{ vars.GAUFAMILY_READ_ONLY || 'true' }}
-          GAUFAMILY_PROMOTE_STAGING: ${{ vars.GAUFAMILY_PROMOTE_STAGING || 'false' }}
-          GAUFAMILY_ENVIRONMENT: ${{ inputs.target || 'production' }}
-        run: node scripts/cloudflare-config.mjs "$GAUFAMILY_ENVIRONMENT"
-      - name: Apply approved D1 migrations
-        if: inputs.apply_d1_migrations == true
+          GAUFAMILY_READ_ONLY: 'false'
+        run: |
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA" || { echo "::error::Only deploy the latest main"; exit 1; }
+          node scripts/cloudflare-config.mjs production
+      - name: Check D1 and deploy production
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx wrangler d1 migrations apply DB --remote --config wrangler.deployment.json
-      - name: Deploy Worker and static assets
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx wrangler deploy --config wrangler.deployment.json
-      - name: Verify health and HTTPS
-        env:
-          GAUFAMILY_SITE_URL: ${{ vars.GAUFAMILY_SITE_URL }}
-        run: curl --fail --retry 4 --retry-all-errors --max-time 15 "${GAUFAMILY_SITE_URL%/}/api/monitor/resources"
-      - name: Deploy the www redirect
-        if: (inputs.target || 'production') == 'production'
+          APPLY: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations }}
+        run: |
+          set -euo pipefail
+          : "${CLOUDFLARE_API_TOKEN:?Missing Cloudflare token}" "${CLOUDFLARE_ACCOUNT_ID:?Missing account ID}"
+          config=wrangler.deployment.json
+          if [[ "$APPLY" == true ]]; then
+            npx wrangler d1 migrations apply DB --remote --config "$config"
+          fi
+          npx wrangler d1 execute DB --remote --config "$config" --command 'SELECT a.audience,p.thumb_key FROM family_albums a JOIN family_photos p ON p.album_id=a.id LIMIT 0' || {
+            echo "::error::Check D1 access and migrations 0003/0004. After backup, run manually with apply_d1_migrations if pending."
+            exit 1
+          }
+          npx wrangler deploy --config "$config"
+      - name: Verify anonymous access and album API
+        run: |
+          set -euo pipefail
+          for path in / /api/view/albums /api/monitor/resources; do
+            status=$(curl -fsS --retry 4 --retry-all-errors --max-time 15 -o "$RUNNER_TEMP/response" -w '%{http_code}' "https://gaufamily.io.vn$path")
+            test "$status" = 200
+            if [[ "$path" == /api/view/albums ]]; then
+              jq -e 'type == "array" and all(.[]; .audience == "public")' "$RUNNER_TEMP/response" >/dev/null
+            fi
+          done
+      - name: Deploy and verify www redirect
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
