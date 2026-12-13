@@ -104,10 +104,10 @@ async function checkBrowser({ albumId, photoId, userCookie } = {}) {
       try {
         const page = await context.newPage();
         const routes = [
-          ["/", /Mỗi khoảnh khắc/], ["/album?q=fixture", /Album của Gấu/],
-          ["/ban-do", /Gấu đã đi đâu/], ["/dong-thoi-gian", /Cây thời gian/],
-          ["/dang-nhap", /Đăng nhập Gia đình Gấu/], ["/tai-khoan", /Tài khoản Gia đình Gấu/],
-          ["/dong-gop", /Gửi ảnh và câu chuyện cho Gấu/], ["/admin", /Quản trị/],
+          ["/", albumId ? /Fixture album|Album của nhà mình/ : /.+/], ["/album?q=fixture", /^Album$/],
+          ["/ban-do", /^Bản đồ$/], ["/dong-thoi-gian", /^Dấu mốc$/],
+          ["/dang-nhap", /Đăng nhập Gia đình Gấu/], ["/tai-khoan", /^Tài khoản$/],
+          ["/dong-gop", /^Thêm ảnh$/], ["/admin", /Quản trị/],
           ["/chinh-sach-bao-mat", /Chính sách bảo mật/], ["/dieu-khoan-su-dung", /Điều khoản sử dụng/],
         ];
         if (albumId) routes.push([`/album/${albumId}`, /Fixture album/], [`/anh/${photoId}`, /Ảnh kỷ niệm|Fixture edit/]);
@@ -119,7 +119,7 @@ async function checkBrowser({ albumId, photoId, userCookie } = {}) {
         await page.goto(origin);
         await page.evaluate(() => { window.spaNavigation = true; });
         await page.locator('a[href="/album"]:visible').first().click();
-        await page.getByRole("heading", { name: "Album của Gấu" }).waitFor();
+        await page.getByRole("heading", { name: "Album", exact:true }).waitFor();
         assert.equal(await page.evaluate(() => window.spaNavigation), true);
         if (userCookie && profile.isMobile) {
           const uploads = [];
@@ -143,8 +143,8 @@ async function checkBrowser({ albumId, photoId, userCookie } = {}) {
           await page.locator('input[type="file"]').setInputFiles([1, 2].map(index => ({
             name: `fixture-${index}.png`, mimeType: "image/png", buffer: Buffer.from(base64, "base64"),
           })));
-          await page.getByRole("button", { name: /Lưu kỷ niệm.*đăng ảnh/ }).click();
-          await page.getByText("Đã đăng thành công 2 ảnh. Kỷ niệm được hiển thị ngay.").waitFor({ timeout: 15000 })
+          await page.getByRole("button", { name: /Đăng 2 ảnh/ }).click();
+          await page.getByText("Đã đăng đủ 2 ảnh").waitFor({ timeout: 15000 })
             .catch(async error => {
               const messages = await page.getByRole("alert").allTextContents();
               throw new Error(`Browser upload did not finish: ${JSON.stringify({ uploads, messages })}`, { cause: error });
@@ -178,7 +178,7 @@ async function checkWrites(runBrowser) {
 
   const batch = randomUUID();
   const contribution = {
-    request_id: batch, album: { mode: "new", title: "Fixture album" },
+    request_id: batch, album: { mode: "new", title: "Fixture album", audience:"public" },
     place: { mode: "new", title: "Fixture journey", latitude: 22.67, longitude: 106.26 },
     milestone: { mode: "new", title: "Fixture milestone", event_date: "2026-12-03" },
   };
@@ -227,6 +227,11 @@ async function checkWrites(runBrowser) {
   assert.equal((await request(`/api/view/memories/thoi-gian/${links.milestone_id}`)).status, 200);
   if (runBrowser) await checkBrowser({ albumId: links.album_id, photoId: id, userCookie: user });
 
+  if(local){
+    if(runBrowser){const {checkUI}=await import("./check-ui.mjs");await checkUI({origin,user,admin,links,id,jsonRequest,request});}
+    const {checkAccess}=await import("./check-access.mjs");
+    await checkAccess({groupCount:runBrowser?21:1,request,jsonRequest,admin,user,fixture,links,bytes,id,etag});
+  }
   const mapPlace = { title: "Fixture curated pin", latitude: 22.6, longitude: 106.3, album_ids: [links.album_id] };
   const createdPlace = await jsonRequest("/api/admin/places", "POST", mapPlace, admin);
   assert.equal(createdPlace.status, 201);

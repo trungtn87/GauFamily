@@ -1,0 +1,51 @@
+.year {
+  border-bottom: 1px solid var(--line);
+}
+.year > button {
+  width: 100%;
+  min-height: 48px;
+}
+.year strong {
+  font-size: 1.18rem;
+}
+.year small {
+  margin-left: auto;
+}
+.year article {
+  position: relative;
+  border-left: 2px solid var(--line);
+  margin-left: 8px;
+  padding: 0 0 14px 22px;
+}
+.year article:before {
+  content: "";
+  position: absolute;
+  top: 5px;
+  left: -8px;
+  border: 2px solid white;
+  background: var(--brand);
+  border-radius: 50%;
+  width: 10px;
+  height: 10px;
+  box-shadow: 0 0 0 1px var(--line);
+}
+.year time {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.year h2 {
+  margin: 6px 0 10px;
+  font-size: 1.15rem;
+}
+.event-cover {
+  display: block;
+  aspect-ratio: 2.4;
+  overflow: hidden;
+  border-radius: 16px;
+  margin-bottom: 4px;
+}
+.year p,
+.year .more {
+  font-size: 0.875rem;
+  white-space: pre-wrap;
+}

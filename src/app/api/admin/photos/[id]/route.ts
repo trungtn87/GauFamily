@@ -10,15 +10,16 @@ export async function DELETE(request: Request, params: { id: string }) {
     return Response.json({ error: "Ảnh không hợp lệ" }, { status: 400 });
   }
   try {
-    const [photo] = await query<{ object_key: string }>(
-      "DELETE FROM family_photos WHERE id=?1 RETURNING object_key",
+    const [photo] = await query<{ object_key: string;thumb_key:string|null }>(
+      "DELETE FROM family_photos WHERE id=?1 RETURNING object_key,thumb_key",
       [id],
     );
 
     if (photo) {
       try {
-        await photoBucket().delete(photo.object_key);
-        await statement("DELETE FROM family_photo_deletions WHERE object_key=?1", [photo.object_key]).run();
+        const keys=photo.thumb_key ? [photo.object_key,photo.thumb_key] : [photo.object_key];
+        await photoBucket().delete(keys);
+        await statement("DELETE FROM family_photo_deletions WHERE object_key IN (?1,?2)", [photo.object_key,photo.thumb_key]).run();
       } catch {
         // The D1 deletion trigger has queued this object for a scheduled retry.
         console.error("Photo object deletion queued");

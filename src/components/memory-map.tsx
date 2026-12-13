@@ -1,126 +1,182 @@
-import { useEffect, useMemo, useState } from "react";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useMemo, useState } from "react";
+import { Images, List, MapPin, X, ChevronRight } from "lucide-react";
 import { LngLatBounds, Marker, type Map as MapType } from "maplibre-gl";
-import Link from "@/components/link";
+import { createPortal } from "react-dom";
+import Link from "./link";
+import { Picture } from "./ui";
+import { useEntryState } from "./entry-state";
+import { formatTimelineDate } from "@/lib/family-timeline";
 import { MapCanvas } from "@/features/map/map-canvas";
 import type { Place } from "@/lib/family";
 
-const validCoords = (place: Place) => Number.isFinite(place.latitude) && Number.isFinite(place.longitude)
-  && Math.abs(place.latitude) <= 90 && Math.abs(place.longitude) <= 180;
-
 export function MemoryMap({ places }: { places: Place[] }) {
-  const [map, setMap] = useState<MapType | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  // Default closed on small screens, open on desktop. Preserve deliberate user choices.
-  const [desktop, setDesktop] = useState(false);
-  const [listOverride, setListOverride] = useState<boolean | null>(null);
+  const [map, setMap] = useState<MapType | null>(null),
+    [desktop, setDesktop] = useState(false);
+  const [selectedId, setSelectedId] = useEntryState<string | null>("pin", null);
+  const [listOverride, setListOverride] = useEntryState<boolean | null>("list", null);
+  const [camera, setCamera] = useEntryState<{ center: [number, number]; zoom: number } | null>("camera", null);
+  const [offset, setOffset] = useEntryState("offset", 0);
+  const side = useRef<HTMLElement>(null);
   const listExpanded = listOverride ?? desktop;
-
+  const pins = useMemo(
+    () =>
+      places
+        .filter((p) => p.kind === "memory" && Number.isFinite(p.latitude) && Number.isFinite(p.longitude))
+        .map((place) => ({ place, el: document.createElement("div") })),
+    [places],
+  );
+  const selected = pins.find(({ place }) => place.id === selectedId)?.place;
+  useLayoutEffect(() => {
+    if (side.current) side.current.scrollTop = offset;
+  }, [offset, desktop]);
   useEffect(() => {
-    const media = window.matchMedia("(min-width: 781px)");
+    const media = matchMedia("(min-width: 781px)");
     const update = () => setDesktop(media.matches);
     update();
     media.addEventListener("change", update);
     return () => media.removeEventListener("change", update);
   }, []);
-  // Only family memories belong on this map; curated legacy records stay untouched in storage.
-  const pins = useMemo(() => places.filter(place => place.kind === "memory" && validCoords(place)), [places]);
-  const selected = pins.find(place => place.id === selectedId) || null;
-
   useEffect(() => {
     if (!map) return;
-    const markers = pins.map(place => {
-      const el = document.createElement("button");
-      el.type = "button";
-      el.className = "memory-pin gau-map-pin gau-map-memory-pin";
-      el.textContent = "🍯";
-      el.title = place.title;
-      el.setAttribute("aria-label", "Xem ảnh tại " + place.title);
-      const marker = new Marker({ element: el, anchor: "bottom" })
-        .setLngLat([place.longitude, place.latitude]).addTo(map);
-      const handleClick = () => {
-        setSelectedId(place.id);
-        map.flyTo({ center: [place.longitude, place.latitude], zoom: Math.max(12, map.getZoom()), essential: true });
-      };
-      el.addEventListener("click", handleClick);
-      return { marker, el, handleClick };
-    });
-    if (pins.length === 1) {
-      map.flyTo({ center: [pins[0].longitude, pins[0].latitude], zoom: 11, essential: false });
-    } else if (pins.length > 1) {
+    const resize = new ResizeObserver(() => map.resize());
+    resize.observe(map.getContainer());
+    const remember = () => setCamera({ center: map.getCenter().toArray(), zoom: map.getZoom() });
+    map.on("moveend", remember);
+    const markers = pins.map(({ place, el }) =>
+      new Marker({ element: el, anchor: "bottom" }).setLngLat([place.longitude, place.latitude]).addTo(map),
+    );
+    return () => {
+      resize.disconnect();
+      map.off("moveend", remember);
+      markers.forEach((m) => m.remove());
+    };
+  }, [map, setCamera, pins]);
+  const restored = useRef<MapType | null>(null);
+  useEffect(() => {
+    if (!map || restored.current === map) return;
+    restored.current = map;
+    if (camera) map.jumpTo(camera);
+    else if (pins.length === 1)
+      map.jumpTo({ center: [pins[0].place.longitude, pins[0].place.latitude], zoom: 11 });
+    else if (pins.length > 1) {
       const bounds = new LngLatBounds();
-      pins.forEach(place => bounds.extend([place.longitude, place.latitude]));
+      pins.forEach(({ place }) => bounds.extend([place.longitude, place.latitude]));
       map.fitBounds(bounds, { padding: 56, maxZoom: 12, duration: 0 });
     }
-    return () => markers.forEach(({ marker, el, handleClick }) => {
-      el.removeEventListener("click", handleClick);
-      marker.remove();
-    });
-  }, [map, pins]);
-
-  useEffect(() => {
-    if (!selectedId || !window.matchMedia("(max-width: 780px)").matches) return;
-    document.getElementById("gau-map-selected")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  }, [selectedId]);
-
+  }, [map, pins, camera]);
   function focus(place: Place) {
     setSelectedId(place.id);
-    map?.flyTo({ center: [place.longitude, place.latitude], zoom: 13, essential: true });
+    side.current?.scrollTo(0, 0);
+    map?.flyTo({ center: [place.longitude, place.latitude], zoom: 13, essential: false });
+    if (!desktop) window.scrollTo(0, 0);
   }
-
-  return <div className="gau-memory-map-page">
-    <div className="map-layout">
-      <div className="memory-map"><MapCanvas embedded onReady={setMap} /></div>
-      <aside className="map-list gau-map-sidebar" aria-label="Địa điểm và ảnh gia đình">
-        <div className="gau-map-sidebar-heading">
-          <h2>Địa điểm ({pins.length})</h2>
-          <button type="button" className="gau-map-list-toggle"
-            aria-expanded={listExpanded}
-            aria-controls="gau-map-list-content"
-            onClick={() => setListOverride(!listExpanded)}>
-            {listExpanded ? "Thu gọn" : "Hiện danh sách"}
-            {listExpanded ? <ChevronUp size={17} aria-hidden="true" /> : <ChevronDown size={17} aria-hidden="true" />}
-          </button>
-        </div>
-        {selected && <section id="gau-map-selected" className="gau-map-selected" aria-live="polite">
-          <div className="gau-map-selected-heading">
-            <div><h3>{selected.title}</h3>
-              <p>{selected.photo_count} ảnh{selected.visited_on ? " · " + selected.visited_on : ""}</p></div>
-            <button type="button" aria-label="Đóng ảnh địa điểm" onClick={() => setSelectedId(null)}>×</button>
-          </div>
-          {selected.photo_ids.length ? <div className="gau-map-photo-grid">
-            {selected.photo_ids.map(id => <Link href={`/anh/${id}?view=place&group=${selected.id}`} key={id}
-              aria-label={`Xem ảnh tại ${selected.title}`}>
-              <img src={`/api/photos/${id}`} loading="lazy" alt={`Ảnh kỷ niệm tại ${selected.title}`} />
-            </Link>)}
-          </div> : <p className="gau-map-no-photos">Chưa có ảnh gắn trực tiếp với địa điểm này.</p>}
-          {selected.photo_count > 0 && <Link className="gau-map-gallery-link"
-            href={`/ky-niem/dia-diem/${selected.id}`}>Xem tất cả {selected.photo_count} ảnh →</Link>}
-          {!!selected.album_ids?.length && <div className="gau-map-album-links">
-            {selected.album_ids.slice(0, 3).map((id, index) =>
-              <Link key={id} href={`/album/${id}`}>Album liên quan {index + 1} →</Link>)}
-          </div>}
-        </section>}
+  return (
+    <div className={"map-layout" + (selected ? " has-pin" : "")}>
+      <div className="memory-map">
+        <MapCanvas embedded onReady={setMap} />
+      </div>
+      {pins.map(({ place, el }) =>
+        createPortal(
+          <button
+            className="gau-map-pin"
+            aria-label={"Xem ảnh tại " + place.title}
+            aria-pressed={place.id === selectedId}
+            onClick={() => focus(place)}
+          >
+            <MapPin size={20} />
+          </button>,
+          el,
+          place.id,
+        ),
+      )}
+      <aside
+        ref={side}
+        onScroll={(e) => setOffset(e.currentTarget.scrollTop)}
+        className="gau-map-sidebar"
+        aria-label="Địa điểm và ảnh gia đình"
+      >
+        <button
+          type="button"
+          className="gau-map-list-toggle"
+          aria-expanded={listExpanded}
+          aria-controls="gau-map-list-content"
+          onClick={() => setListOverride(!listExpanded)}
+        >
+          <List size={18} />
+          {listExpanded ? "Thu gọn" : "Danh sách"}
+        </button>
+        {selected && (
+          <section className="pin-info" aria-live="polite">
+            <div className="row">
+              <h2>{selected.title}</h2>
+              <button className="icon" aria-label="Đóng ảnh địa điểm" onClick={() => setSelectedId(null)}>
+                <X size={20} />
+              </button>
+            </div>
+            <small>
+              {selected.visited_on && formatTimelineDate(selected.visited_on) + " · "}
+              {selected.photo_count} ảnh
+            </small>
+            {selected.description && <p>{selected.description}</p>}
+            {!!selected.photo_count && (
+              <>
+                <div className="map-photos">
+                  {selected.photo_ids.map((id, i) => (
+                    <Link
+                      href={`/anh/${id}?view=place&group=${selected.id}`}
+                      key={id}
+                      aria-label={"Xem ảnh " + (i + 1)}
+                    >
+                      <Picture id={id} />
+                    </Link>
+                  ))}
+                </div>
+                <Link className="primary" href={"/ky-niem/dia-diem/" + selected.id}>
+                  Xem {selected.photo_count} ảnh tại đây
+                </Link>
+              </>
+            )}
+            {!!selected.albums.length && (
+              <div className="related">
+                <small>Album liên quan</small>
+                {selected.albums.map((a) => (
+                  <Link className="inline" key={a.id} href={"/album/" + a.id}>
+                    <Images size={18} />
+                    {a.title}
+                    <ChevronRight size={18} />
+                  </Link>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
         <div id="gau-map-list-content" className="gau-map-list-content" hidden={!listExpanded}>
-          <div className="gau-map-place-list">
-          {pins.length ? pins.map(place => <article key={place.id}
-            className={"gau-map-place " + (selectedId === place.id ? "active" : "")}>
-            <button type="button" className="gau-map-place-focus"
-              aria-pressed={selectedId === place.id} onClick={() => focus(place)}>
-              <span className="gau-map-place-icon" aria-hidden="true">🍯</span>
-              <span className="gau-map-place-content">
-                <strong>{place.title}</strong>
-                <small>{place.photo_count} ảnh{place.visited_on ? " · " + place.visited_on : ""}</small>
-                {place.address && <small>{place.address}</small>}
-              </span>
-            </button>
-          </article>) : <div className="gau-map-empty">
-            Gia đình chưa ghim địa điểm nào. Khi thêm địa điểm kỷ niệm, ghim sẽ xuất hiện trên bản đồ.
-          </div>}
-        </div>
-          <Link className="gau-map-add" href="/dong-gop">+ Góp thêm địa điểm kỷ niệm</Link>
+          {pins.length ? (
+            pins.map(({ place }) => (
+              <button
+                key={place.id}
+                className="pin-row inline"
+                aria-pressed={place.id === selectedId}
+                onClick={() => focus(place)}
+              >
+                <MapPin size={20} />
+                <span>
+                  {place.title}
+                  <small>
+                    {place.photo_count} ảnh{place.visited_on && " · " + formatTimelineDate(place.visited_on)}
+                    {place.address && " · " + place.address}
+                  </small>
+                </span>
+              </button>
+            ))
+          ) : (
+            <p>Chưa có địa điểm nào.</p>
+          )}
+          <Link className="secondary" href="/dong-gop">
+            Thêm địa điểm
+          </Link>
         </div>
       </aside>
     </div>
-  </div>;
+  );
 }

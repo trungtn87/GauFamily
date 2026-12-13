@@ -4,11 +4,11 @@
 
 Nơi lưu giữ những năm tháng yêu thương của Gấu và gia đình.
 
-- Khách chưa đăng nhập xem công khai album, ảnh, bản đồ và cây thời gian.
+- Khách chưa đăng nhập xem các album Công khai, ảnh, bình luận, ghim và dấu mốc được phép xem.
 - Chỉ tài khoản Google **đã được Admin duyệt** mới đăng ảnh hoặc tạo nội dung.
 - Thành viên tạo album mới / chọn album sẵn có, liên kết hoặc thêm địa điểm bằng ghim kéo thả, thêm cột mốc, ghi ngày kỷ niệm và đăng nhiều ảnh.
-- Nội dung từ tài khoản đã được duyệt **đăng công khai ngay, không qua hàng chờ duyệt nội dung**. Admin có thể sửa/xóa địa điểm và cột mốc, lưu trữ/khôi phục album, xóa ảnh.
-- Trình duyệt nén ảnh WebP tối đa 2048px, chất lượng 82%, tối đa 20 MB/ảnh đầu vào. Ảnh gốc do người đăng tự lưu. Mỗi lượt có thể chọn tối đa 100 ảnh và thử lại từng ảnh lỗi.
+- Nội dung từ tài khoản đã được duyệt **hiện ngay trong phạm vi của album**. Album mới mặc định Gia đình (thành viên đã duyệt và quản trị viên). Chỉ quản trị viên được đổi quyền xem sau khi tạo. Album cũ giữ quyền Công khai khi nâng cấp từ 0002. Admin có thể sửa/xóa địa điểm và cột mốc, lưu trữ/khôi phục album, xóa ảnh.
+- Trình duyệt nén ảnh WebP tối đa 2048px, chất lượng 82%, kèm bản nhỏ 480px, tối đa 20 MB/ảnh đầu vào. Ảnh gốc do người đăng tự lưu. Mỗi lượt có thể chọn tối đa 100 ảnh và thử lại từng ảnh lỗi.
 - Metadata của một lượt gửi được tạo trong cùng một D1 batch và giữ nguyên khi gửi lại cùng request ID.
 
 ## Cấu hình
@@ -22,6 +22,7 @@ Dữ liệu POI nền chỉ để xem, không thể sửa/xóa qua Admin; Admin 
 ```sh
 npm ci
 npx wrangler d1 migrations apply DB --local
+npm run build
 npm run dev
 ```
 

@@ -31,6 +31,13 @@ TABLES = {
 }
 PHOTO_FIELDS = {"content"}
 D1_PHOTO_FIELDS = {"object_key", "byte_length", "sha256", "upload_request_id"}
+ADDITIONS = {
+    "family_albums": {"audience": "public"},
+    "family_places": {"audience": "public"},
+    "family_milestones": {"audience": "public"},
+    "family_photos": dict.fromkeys(("thumb_key", "thumb_sha256", "thumb_width", "thumb_height", "thumb_bytes")),
+    "family_contribution_batches": {"expected_audience": None},
+}
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -133,7 +140,7 @@ def snapshot(directory, psql):
     with closing(create_db(temporary)) as db, db:
         for table, keys in TABLES.items():
             columns = [column[1] for column in db.execute(f"PRAGMA table_info({table})")]
-            source_columns = set(columns)
+            source_columns = set(columns) - ADDITIONS.get(table, {}).keys()
             if table == "family_photos":
                 source_columns = source_columns - D1_PHOTO_FIELDS | PHOTO_FIELDS
             found = set(list(export_rows(psql, f"""SELECT to_json(array_agg(column_name))
@@ -150,7 +157,7 @@ def snapshot(directory, psql):
                     except ValueError as error:
                         manifest["photo_failures"].append({"id": row.get("id"), "error": str(error)})
                         continue
-                normalized = normalize(row)
+                normalized = {**ADDITIONS.get(table, {}), **normalize(row)}
                 db.execute(insert, [normalized[column] for column in columns])
             db.row_factory = sqlite3.Row
             rows = (dict(row) for row in db.execute(f"SELECT * FROM {table} ORDER BY {order}"))
@@ -318,8 +325,14 @@ def transfer(directory, target):
         for table, keys in TABLES.items():
             cursor = db.execute(f"SELECT * FROM {table} ORDER BY {','.join(keys)}")
             columns = [field[0] for field in cursor.description]
+            # Pre-0003 snapshots must explicitly import legacy albums as public.
+            legacy_album = table == "family_albums" and "audience" not in columns
+            if legacy_album:
+                columns.append("audience")
             placeholders = "(" + ",".join("?" for _ in columns) + ")"
             for rows in iter(lambda: cursor.fetchmany(90 // len(columns)), []):
+                if legacy_album:
+                    rows = [(*row, "public") for row in rows]
                 cloud_query(f"INSERT INTO {table} ({','.join(columns)}) VALUES {','.join([placeholders] * len(rows))}"
                             f" ON CONFLICT ({','.join(keys)}) DO NOTHING", [value for row in rows for value in row])
     verify_rows(manifest)
@@ -339,7 +352,17 @@ def remote_rows(table, keys):
 
 def verify_rows(manifest):
     for table, keys in TABLES.items():
-        if summarize(remote_rows(table, keys)) != manifest["tables"][table]:
+        expected = manifest["tables"][table]
+        if summarize(remote_rows(table, keys)) == expected:
+            continue
+        # Old manifests omit new columns. Accept only their exact legacy defaults.
+        def legacy_rows():
+            for row in remote_rows(table, keys):
+                for field, default in ADDITIONS.get(table, {}).items():
+                    if row.pop(field, default) != default:
+                        raise ValueError(f"Unexpected value for {table}.{field}")
+                yield row
+        if summarize(legacy_rows()) != expected:
             raise ValueError(f"Destination row digest or count differs for {table}")
     if cloud_query("PRAGMA foreign_key_check"):
         raise ValueError("Destination has broken foreign keys")
@@ -376,6 +399,12 @@ def backup_objects(directory, target):
         object_download(bucket, item, object_path(directory, item["key"]))
         objects.append(item)
         inventory.remove(item["key"])
+        if row.get("thumb_key") and row["thumb_key"] in inventory:
+            thumb = {"key": row["thumb_key"], "bytes": row["thumb_bytes"],
+                     "sha256": row["thumb_sha256"], "mime": "image/webp"}
+            object_download(bucket, thumb, object_path(directory, thumb["key"]))
+            objects.append(thumb)
+            inventory.remove(thumb["key"])
     manifest = {"photos": objects, "other_keys": sorted(inventory)}
     database_dump = directory / "d1.sql"
     if database_dump.is_file():

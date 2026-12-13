@@ -1,79 +1,78 @@
-import Link from "@/components/link";
 import { useLoaderData } from "react-router-dom";
+import { ArrowRight, ChevronDown, ChevronUp } from "lucide-react";
+import { groupMilestones } from "@/lib/family-timeline";
 import type { Milestone } from "@/lib/family";
-import { formatTimelineDate, groupMilestones } from "@/lib/family-timeline";
-import { GauEmptyMascot } from "@/components/gau-mascot";
+import { useEntryState } from "@/components/entry-state";
+import { Empty, Picture } from "@/components/ui";
+import Link from "@/components/link";
+import "./timeline.css";
 
-
-export const metadata = { title: "Cây thời gian của Gấu | Gia đình Gấu" };
-
+export const metadata = { title: "Dấu mốc | Gia đình Gấu" };
 export default function Timeline() {
   const years = groupMilestones(useLoaderData() as Milestone[]);
-
+  const [open, set] = useEntryState(
+    "years",
+    years.slice(0, 1).map((y) => y.year),
+  );
   return (
-    <main className="wrap">
-      <div className="page-title">
-        <p className="eyebrow">🌱 Lớn lên cùng yêu thương</p>
-        <h1>Cây thời gian của Gấu</h1>
-        <p>Từng năm, từng tháng và từng kỷ niệm trên hành trình lớn lên của Gấu.</p>
-      </div>
-
-      {years.length > 0 ? (
-        <section className="memory-tree memory-tree-upward" aria-label="Cây thời gian kỷ niệm, mới nhất ở trên, cũ nhất ở dưới">
-          <p className="tree-direction-label">↑ Gần hiện tại</p>
-          {years.map((year) => (
-            <details className="tree-year" key={year.year} open>
-              <summary className="tree-year-summary">
-                <span>Năm {year.year}</span>
-                <small>{year.count} kỷ niệm</small>
-              </summary>
-              {year.months.map((month) => (
-                <details className="tree-month" key={month.month} open>
-                  <summary className="tree-month-summary">
-                    <span>{month.month ? `Tháng ${month.month}` : "Chưa rõ tháng"}</span>
-                    <small>{month.events.length} dấu mốc</small>
-                  </summary>
-                  <div className="tree-leaves">
-                    {month.events.map((memory) => (
-                      <article className="tree-memory" key={memory.id}>
-                        <time dateTime={memory.event_date}>
-                          {formatTimelineDate(memory.event_date)}
-                        </time>
-                        <h2>{memory.title}</h2>
-                        {memory.details && <p>{memory.details}</p>}
-                        {memory.photo_count > 0 ? (
-                          <Link href={`/ky-niem/thoi-gian/${memory.id}`} className="tree-album-link">
-                            Xem {memory.photo_count} ảnh của mốc thời gian →
-                          </Link>
-                        ) : memory.album_id && (
-                          <Link href={`/album/${memory.album_id}`} className="tree-album-link">
-                            Xem album liên quan →
-                          </Link>
-                        )}
-                      </article>
-                    ))}
-                  </div>
-                </details>
-              ))}
-            </details>
-          ))}
-          <p className="tree-origin-label">🌱 Những ngày đầu tiên</p>
-        </section>
-      ) : (
-        <div className="empty-scrapbook">
-          <GauEmptyMascot width={108} height={98} className="empty-mascot" />
-          <h3>Những cột mốc đáng nhớ của Gấu sẽ xuất hiện ở đây</h3>
-          <p>
-            Từ ngày đầu tiên chập chững, chuyến đi xa đầu đời cho tới mỗi mùa sinh
-            nhật ấm áp bên gia đình.
-          </p>
-          <div className="empty-actions">
-            <Link href="/album" className="primary">
-              Xem Album của Gấu
-            </Link>
-          </div>
-        </div>
+    <main className="wrap narrow">
+      <h1 className="wide-title">Dấu mốc</h1>
+      {!years.length && (
+        <Empty title="Chưa có dấu mốc">
+          <Link className="primary" href="/dong-gop">
+            Thêm ảnh và dấu mốc
+          </Link>
+        </Empty>
       )}
+      {years.map((y) => {
+        const expanded = open.includes(y.year);
+        return (
+          <section className="year" key={y.year}>
+            <button
+              aria-expanded={expanded}
+              className="row"
+              onClick={() => set(expanded ? open.filter((v) => v !== y.year) : [...open, y.year])}
+            >
+              <strong>{y.year}</strong>
+              <small>{y.count} dấu mốc</small>
+              {expanded ? <ChevronUp size={19} /> : <ChevronDown size={19} />}
+            </button>
+            {expanded &&
+              y.months.map((month) =>
+                month.events.map((m) => {
+                  const href = "/ky-niem/thoi-gian/" + m.id;
+                  return (
+                    <article key={m.id}>
+                      <time dateTime={m.event_date}>
+                        {Number(m.event_date.slice(8))} tháng {month.month}
+                      </time>
+                      <h2>{m.title}</h2>
+                      {m.cover_id && (
+                        <Link className="event-cover" href={href}>
+                          <Picture id={m.cover_id} alt={m.title} />
+                        </Link>
+                      )}
+                      {m.details && <p>{m.details}</p>}
+                      {m.photo_count ? (
+                        <Link href={href} className="more">
+                          Xem {m.photo_count} ảnh
+                          <ArrowRight size={16} />
+                        </Link>
+                      ) : (
+                        m.album_id && (
+                          <Link className="more" href={"/album/" + m.album_id}>
+                            Xem album liên quan
+                            <ArrowRight size={16} />
+                          </Link>
+                        )
+                      )}
+                    </article>
+                  );
+                }),
+              )}
+          </section>
+        );
+      })}
     </main>
   );
 }

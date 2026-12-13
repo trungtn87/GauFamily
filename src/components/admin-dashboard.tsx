@@ -162,6 +162,7 @@ export function AdminDashboard({ authenticated, albums, photos }: Props) {
               <Icon size={17} aria-hidden="true" /> {label}
             </button>
           ))}
+          <button type="button" onClick={()=>void logout()}><LogOut size={18}/>Đăng xuất Admin</button>
         </nav>
 
         {section === "overview" && <>
@@ -207,7 +208,7 @@ export function AdminDashboard({ authenticated, albums, photos }: Props) {
           </div>
           {managedPhotos.length ? <div className="admin-photo-grid">
             {managedPhotos.map((photo) => <article className="admin-photo-card" key={photo.id}>
-              <img src={"/api/photos/" + encodeURIComponent(photo.id)} alt={"Ảnh thuộc album " + photo.album_title} loading="lazy" />
+              <img src={"/api/photos/" + encodeURIComponent(photo.id)+"?size=thumb"} alt={"Ảnh thuộc album " + photo.album_title} loading="lazy" />
               <div className="admin-photo-info">
                 <strong>{photo.album_title}</strong><span>Đăng bởi {photo.uploader}</span>
                 {photo.caption && <p>{photo.caption}</p>}

@@ -1,10 +1,10 @@
 /* Nhà của Gấu — focused, responsive administration workspace. */
 .admin-page {
-  --admin-ink: #332921;
-  --admin-muted: #806f61;
-  --admin-border: #e9ded2;
-  --admin-accent: #d9545d;
-  background: #faf7f2;
+  --admin-ink: var(--ink);
+  --admin-muted: var(--muted);
+  --admin-border: var(--line);
+  --admin-accent: var(--brand);
+  background: var(--bg);
   color: var(--admin-ink);
   min-height: 75vh;
 }
@@ -230,7 +230,7 @@
 .admin-search-input { display: flex; align-items: center; gap: 8px; border: 1px solid var(--admin-border); border-radius: 12px; padding: 0 12px; background: #fcfaf8; min-height: 46px; color: #9b7d6f; }
 .admin-search-input input { border: 0; min-width: 0; outline: none; flex: 1; background: transparent; color: var(--admin-ink); padding: 10px 0; }
 .admin-filter-scroll { display: flex; flex-wrap: wrap; gap: 6px; }
-.admin-filter { border: 1px solid var(--admin-border); background: #fff; padding: 8px 12px; border-radius: 999px; font-size: .8rem; color: #806f61; }
+.admin-filter { border: 1px solid var(--admin-border); background: #fff; padding: 8px 12px; border-radius: 999px; font-size: .8rem; color: var(--muted); }
 .admin-filter span { margin-left: 5px; color: #a99282; }
 .admin-filter.active { background: #fce8e6; border-color: #e9bbb5; color: #a93e48; font-weight: 750; }
 .admin-user-list { display: grid; gap: 10px; }
@@ -331,3 +331,8 @@
   .admin-content-tabs button { flex: 0 0 auto; white-space: nowrap; }
   .admin-content-editor { padding: 14px; }
 }
+.admin-page button{min-height:44px}
+.admin-content-row-info .access{justify-content:flex-start}
+.sheet .admin-content-editor{margin:0;padding:0;border:none;background:none}
+.confirm-album img{height:70px;width:78px;border-radius:14px}
+.confirm-album p{font-size:.875rem;color:var(--muted)}

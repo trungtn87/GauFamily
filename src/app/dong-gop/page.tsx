@@ -1,31 +1,49 @@
-import Link from "@/components/link";
-import { useLoaderData, useSearchParams } from "react-router-dom";
+import { useLoaderData, useSearchParams, useRevalidator } from "react-router-dom";
+import { useState } from "react";
+import { isUuid } from "@/lib/family-contribution";
 import type { Album, Place, Milestone } from "@/lib/family";
-import {UploadForm} from "@/components/upload-form";
-import {GauEmptyMascot} from "@/components/gau-mascot";
+import { UploadForm, UploadHeader } from "@/components/upload-form";
+import { Empty } from "@/components/ui";
 
-
-export const metadata = {title:"Góp kỷ niệm | Gia đình Gấu"};
-
+export const metadata = { title: "Thêm ảnh | Gia đình Gấu" };
 export default function Contribute() {
   const { authorized, items, pins, events } = useLoaderData() as {
-    authorized: boolean; items: Album[]; pins: Place[]; events: Milestone[];
+    authorized: boolean;
+    items: Album[];
+    pins: Place[];
+    events: Milestone[];
   };
-  const [params] = useSearchParams();
-  return <main className="wrap narrow">
-    <div className="page-title">
-      <p className="eyebrow">💝 Cùng góp kỷ niệm</p>
-      <h1>Gửi ảnh và câu chuyện cho Gấu</h1>
-      <p>Thành viên Google đã được duyệt có thể tạo album, ghim địa điểm, thêm cột mốc trên cây thời gian và đăng ảnh ngay, không chờ duyệt nội dung.</p>
-    </div>
-    {!authorized ? <div className="empty-scrapbook">
-      <GauEmptyMascot width={104} height={96} className="empty-mascot"/>
-      <h2>Đăng nhập để cùng lưu giữ kỷ niệm</h2>
-      <p>Tài khoản cần được Admin gia đình phê duyệt trước khi đăng ảnh hoặc thêm nội dung.</p>
-      <div className="empty-actions">
-        <a className="primary" href="/api/auth/google/start?returnTo=%2Fdong-gop">Đăng nhập Google</a>
-        <Link className="secondary" href="/album">Xem album</Link>
-      </div>
-    </div> : <UploadForm albums={items} places={pins} milestones={events} selected={params.get("album") ?? undefined}/>}
-  </main>;
+  const [params] = useSearchParams(),
+    selected = params.get("album");
+  const [round, setRound] = useState(0);
+  const { revalidate } = useRevalidator();
+  const target = "/dong-gop" + (isUuid(selected) ? "?album=" + selected : "");
+  return (
+    <main className="wrap narrow upload">
+      {authorized ? (
+        <UploadForm
+          key={round}
+          albums={items}
+          places={pins}
+          milestones={events}
+          selected={round ? null : selected}
+          reset={() => {
+            setRound((v) => v + 1);
+            revalidate();
+            window.scrollTo(0, 0);
+          }}
+        />
+      ) : (
+        <>
+          <UploadHeader />
+          <Empty title="Đăng nhập để thêm ảnh">
+            <p>Thành viên được duyệt có thể đăng ảnh ngay trong phạm vi của album.</p>
+            <a className="primary" href={"/api/auth/google/start?returnTo=" + encodeURIComponent(target)}>
+              Đăng nhập Google
+            </a>
+          </Empty>
+        </>
+      )}
+    </main>
+  );
 }

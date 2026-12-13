@@ -1,120 +1,393 @@
-import {useEffect,useRef,useState,type FormEvent} from "react";
-import Link from "@/components/link";
-import { useNavigate } from "react-router-dom";
-import {horizontalSwipe} from "@/lib/photo-navigation";
-import styles from "./photo-details.module.css";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import {
+  ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
+  Expand,
+  MapPin,
+  MessageCircle,
+  Minimize,
+  PencilLine,
+  Send,
+  Trash2,
+  X,
+} from "lucide-react";
+import { horizontalSwipe } from "@/lib/photo-navigation";
+import type { photoView } from "@/app/api/photo-view";
+import { longDate } from "@/site-data";
+import { Picture, Sheet } from "./ui";
+import Link from "./link";
+import "./viewer.css";
 
-type Comment = {id:string;body:string;created_at:string;author_id:string;author_name:string};
-export function PhotoDetails({id,title:initialTitle,caption:initialCaption,canEdit,canComment,userId,admin,backHref,backLabel,position,total,previousHref,nextHref,uploaderName,takenOn,placeTitle,milestoneTitle}:{id:string;title:string;caption:string;canEdit:boolean;canComment:boolean;userId:string|null;admin:boolean;backHref:string;backLabel:string;position:number;total:number;previousHref:string|null;nextHref:string|null;uploaderName:string;takenOn:string|null;placeTitle:string|null;milestoneTitle:string|null}) {
-  const navigate=useNavigate();
-  const touchStart=useRef<{x:number;y:number}|null>(null);
-  const [title,setTitle]=useState(initialTitle),[caption,setCaption]=useState(initialCaption);
-  const [editing,setEditing]=useState(false),[saving,setSaving]=useState(false);
-  const [comments,setComments]=useState<Comment[]>([]);
-  const [body,setBody]=useState(""),[posting,setPosting]=useState(false),[error,setError]=useState("");
-  const [loading,setLoading]=useState(true);
-  useEffect(()=>{
-    let active=true;
-    fetch(`/api/photos/${id}/comments`,{cache:"no-store"})
-      .then(async r=>{if(!r.ok)throw Error("Không tải được bình luận");return r.json();})
-      .then(data=>{if(active)setComments(data.comments||[]);})
-      .catch(()=>{if(active)setError("Không tải được bình luận");})
-      .finally(()=>{if(active)setLoading(false);});
-    return ()=>{active=false;};
-  },[id]);
-  useEffect(()=>{
-    function onKeyDown(event:KeyboardEvent) {
-      if(event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
-      const target=event.target as HTMLElement|null;
-      if(target?.isContentEditable||target?.closest("input, textarea, select, [contenteditable='true']"))return;
-      const href=event.key==="ArrowLeft"?previousHref:event.key==="ArrowRight"?nextHref:null;
-      if(href){event.preventDefault();navigate(href,{preventScrollReset:true});}
-    }
-    window.addEventListener("keydown",onKeyDown);
-    return ()=>window.removeEventListener("keydown",onKeyDown);
-  },[previousHref,nextHref,navigate]);
-  async function save(event:FormEvent) {
-    event.preventDefault();setSaving(true);setError("");
-    try {
-      const r=await fetch(`/api/photos/${id}/details`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({title,caption})});
-      const data=await r.json();
-      if(!r.ok)throw Error(data.error||"Không thể lưu ảnh");
-      setEditing(false);
-    }catch(e){setError(e instanceof Error?e.message:"Không thể lưu");}
-    finally{setSaving(false);}
-  }
-  async function post(event:FormEvent) {
-    event.preventDefault();if(!body.trim())return;setPosting(true);setError("");
-    try {
-      const r=await fetch(`/api/photos/${id}/comments`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({body})});
-      const data=await r.json();if(!r.ok)throw Error(data.error||"Không thể bình luận");
-      setComments(list=>[...list,data.comment]);setBody("");
-    }catch(e){setError(e instanceof Error?e.message:"Không thể gửi bình luận");}
-    finally{setPosting(false);}
-  }
-  async function remove(commentId:string) {
+type Detail = NonNullable<Awaited<ReturnType<typeof photoView>>>;
+type Comment = { id: string; body: string; author_id: string; author_name: string; created_at: string };
+const drafts = new Map<string, { body: string; request_id: string }>();
+
+function Comments({ photo: p }: { photo: Detail }) {
+  const path = "/api/photos/" + p.id + "/comments",
+    key = p.userId + ":" + p.id;
+  const [rows, setRows] = useState<Comment[]>([]),
+    [attempt, retry] = useState(0);
+  const [status, setStatus] = useState("loading"),
+    [error, setError] = useState("");
+  const [body, setBody] = useState(drafts.get(key)?.body || ""),
+    [posting, setPosting] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(path, { signal: controller.signal })
+      .then((r) => {
+        if (!r.ok) throw Error();
+        return r.json();
+      })
+      .then((data) => {
+        if (!controller.signal.aborted) {
+          setRows(data.comments);
+          setStatus("ready");
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setStatus("error");
+      });
+    return () => controller.abort();
+  }, [path, attempt]);
+  async function post(e: FormEvent) {
+    e.preventDefault();
+    if (!body.trim() || posting) return;
+    setPosting(true);
     setError("");
     try {
-      const r=await fetch(`/api/photos/${id}/comments/${commentId}`,{method:"DELETE"});
-      if(!r.ok){const data=await r.json();throw Error(data.error||"Không thể xóa");}
-      setComments(list=>list.filter(c=>c.id!==commentId));
-    }catch(e){setError(e instanceof Error?e.message:"Không thể xóa bình luận");}
+      const r = await fetch(path, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(drafts.get(key)),
+      });
+      if (!r.ok) throw Error();
+      const { comment } = await r.json();
+      setRows((list) => (list.some((row) => row.id === comment.id) ? list : [...list, comment]));
+      setBody("");
+      drafts.delete(key);
+    } catch {
+      setError("Chưa gửi được. Hãy thử lại.");
+    } finally {
+      setPosting(false);
+    }
   }
-  return <div className="wrap" style={{maxWidth:900,paddingBottom:48}}>
-    <p><Link href={backHref}>← {backLabel}</Link></p>
-    <div className={styles.viewer}
-      aria-label="Trình xem ảnh kỷ niệm"
-      onTouchStart={event=>{
-        const point=event.touches.length===1?event.touches[0]:null;
-        touchStart.current=point?{x:point.clientX,y:point.clientY}:null;
-      }}
-      onTouchEnd={event=>{
-        const start=touchStart.current;
-        touchStart.current=null;
-        const end=event.changedTouches[0];
-        if(!start||!end)return;
-        const direction=horizontalSwipe(start,{x:end.clientX,y:end.clientY});
-        const href=direction==="previous"?previousHref:direction==="next"?nextHref:null;
-        if(href)navigate(href,{preventScrollReset:true});
-      }}
-      onTouchCancel={()=>{touchStart.current=null;}}>
-      <img src={`/api/photos/${id}`} alt={title||"Ảnh kỷ niệm"} draggable={false}/>
-      {previousHref&&<Link className={styles.previous} href={previousHref} scroll={false} aria-label="Xem ảnh trước">‹</Link>}
-      {nextHref&&<Link className={styles.next} href={nextHref} scroll={false} aria-label="Xem ảnh tiếp theo">›</Link>}
+  async function remove(id: string) {
+    if (!confirm("Xóa bình luận này?")) return;
+    try {
+      const r = await fetch(path + "/" + id, { method: "DELETE" });
+      if (!r.ok) throw Error();
+      setRows((list) => list.filter((c) => c.id !== id));
+    } catch {
+      setError("Không xóa được bình luận.");
+    }
+  }
+  return (
+    <div className="chat">
+      <div className="messages" aria-live="polite">
+        {status === "loading" ? (
+          <p>Đang tải bình luận…</p>
+        ) : status === "error" ? (
+          <button className="secondary" onClick={() => retry((n) => n + 1)}>
+            Thử lại
+          </button>
+        ) : rows.length ? (
+          <strong>{rows.length} bình luận</strong>
+        ) : (
+          <p>Chưa có bình luận.</p>
+        )}
+        {rows.map((c) => (
+          <article key={c.id}>
+            <b>{c.author_name.slice(0, 1)}</b>
+            <div>
+              <strong>{c.author_name}</strong>{" "}
+              <time>
+                {new Date(c.created_at).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}
+              </time>
+              <p>{c.body}</p>
+            </div>
+            {(p.admin || p.userId === c.author_id) && (
+              <button className="icon" aria-label="Xóa bình luận" onClick={() => remove(c.id)}>
+                <Trash2 size={17} />
+              </button>
+            )}
+          </article>
+        ))}
+      </div>
+      {error && <p role="alert">{error}</p>}
+      {p.canComment ? (
+        <form onSubmit={post} className="compose">
+          <textarea
+            aria-label="Viết bình luận"
+            placeholder="Viết bình luận…"
+            maxLength={2000}
+            rows={1}
+            value={body}
+            disabled={posting}
+            onChange={(e) => {
+              setBody(e.target.value);
+              drafts.set(key, { body: e.target.value, request_id: crypto.randomUUID() });
+            }}
+          />
+          <button
+            className="icon"
+            aria-label="Gửi bình luận"
+            disabled={posting || !body.trim() || status !== "ready"}
+          >
+            {posting ? "…" : <Send size={20} />}
+          </button>
+        </form>
+      ) : (
+        <Link
+          className="back"
+          href={"/dang-nhap?returnTo=" + encodeURIComponent(location.pathname + location.search)}
+        >
+          Đăng nhập để bình luận
+        </Link>
+      )}
     </div>
-    <div className={styles.counter} aria-live="polite">
-      <strong>Ảnh {position} / {total}</strong>
-      {total>1&&<span>Vuốt trái/phải để chuyển ảnh · Máy tính dùng phím ← →</span>}
+  );
+}
+
+export function PhotoDetails(p: Detail) {
+  const navigate = useNavigate(),
+    location = useLocation();
+  const [wide, setWide] = useState(() => matchMedia("(min-width:1024px)").matches);
+  const [panel, setPanel] = useState(location.state?.comments ? "comments" : "");
+  const [expanded, setExpanded] = useState(Boolean(location.state?.expanded)),
+    [hidden, setHidden] = useState(false);
+  const [saved, setSaved] = useState({ title: p.title, caption: p.caption }),
+    [draft, setDraft] = useState(saved);
+  const [saving, setSaving] = useState(false),
+    [error, setError] = useState("");
+  const touch = useRef<{ x: number; y: number } | null>(null),
+    strip = useRef<HTMLDivElement>(null);
+  const close = useCallback(
+    () => (location.state?.internal ? navigate(-1) : navigate(p.backHref, { replace: true })),
+    [navigate, location.state, p.backHref],
+  );
+  const go = useCallback(
+    (href: string | null) => {
+      if (href) navigate(href, { replace: true, state: { internal: location.state?.internal, expanded } });
+    },
+    [navigate, location.state, expanded],
+  );
+  const modal = (p.canEdit && panel === "edit") || (!wide && panel === "comments");
+  useEffect(() => {
+    const media = matchMedia("(min-width:1024px)");
+    const resize = () => setWide(media.matches);
+    media.addEventListener("change", resize);
+    return () => media.removeEventListener("change", resize);
+  }, []);
+  useEffect(() => {
+    if (modal) return;
+    const key = (e: KeyboardEvent) => {
+      if (
+        e.altKey ||
+        e.metaKey ||
+        e.shiftKey ||
+        e.ctrlKey ||
+        (e.target as HTMLElement)?.closest?.("input,textarea,select,[contenteditable]")
+      )
+        return;
+      if (e.key === "Escape") {
+        if (hidden) setHidden(false);
+        else if (expanded) setExpanded(false);
+        else close();
+      }
+      if (e.key === "ArrowRight") go(p.nextHref);
+      if (e.key === "ArrowLeft") go(p.previousHref);
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [modal, go, close, p.nextHref, p.previousHref, hidden, expanded]);
+  useEffect(() => {
+    const el = strip.current?.querySelector<HTMLElement>("[aria-current]");
+    if (el && strip.current)
+      strip.current.scrollLeft = el.offsetLeft - strip.current.clientWidth / 2 + el.offsetWidth / 2;
+  }, [p.id, wide, expanded, hidden]);
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    setError("");
+    try {
+      const r = await fetch("/api/photos/" + p.id + "/details", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(draft),
+      });
+      if (!r.ok) throw Error();
+      const { title, caption } = await r.json();
+      setSaved({ title, caption });
+      setPanel("");
+    } catch {
+      setError("Không lưu được. Vui lòng thử lại.");
+    } finally {
+      setSaving(false);
+    }
+  }
+  const immersive = expanded || hidden;
+  return (
+    <div className={"viewer" + (immersive ? " immersive" : "")}>
+      {!hidden && (
+        <header>
+          <button onClick={close} aria-label="Quay lại">
+            <ArrowLeft size={21} />
+            <strong>{p.groupTitle}</strong>
+          </button>
+          <b aria-live="polite">
+            {p.position} / {p.total}
+          </b>
+          <div>
+            <button
+              className="icon"
+              aria-label={expanded ? "Thu nhỏ" : "Mở rộng"}
+              onClick={() => setExpanded(!expanded)}
+            >
+              {expanded ? <Minimize /> : <Expand />}
+            </button>
+            {wide && (
+              <button className="icon" aria-label="Đóng trình xem" onClick={close}>
+                <X />
+              </button>
+            )}
+          </div>
+        </header>
+      )}
+      <div className="stage">
+        <button
+          className="canvas"
+          aria-label="Ẩn hoặc hiện điều khiển"
+          onClick={() => setHidden(!hidden)}
+          onTouchStart={(e) => {
+            const point = e.touches[0];
+            touch.current = e.touches.length === 1 ? { x: point.clientX, y: point.clientY } : null;
+          }}
+          onTouchCancel={() => (touch.current = null)}
+          onTouchEnd={(e) => {
+            const start = touch.current;
+            touch.current = null;
+            if (
+              !start ||
+              modal ||
+              document.activeElement?.matches("input,textarea,select") ||
+              (window.visualViewport?.scale ?? 1) > 1 ||
+              e.touches.length
+            )
+              return;
+            const end = e.changedTouches[0],
+              direction = horizontalSwipe(start, { x: end.clientX, y: end.clientY });
+            if (direction) go(direction === "next" ? p.nextHref : p.previousHref);
+          }}
+        >
+          <Picture full eager id={p.id} alt={saved.title || saved.caption || "Ảnh kỷ niệm"} />
+        </button>
+        {!hidden && p.previousHref && (
+          <button className="step prev" aria-label="Xem ảnh trước" onClick={() => go(p.previousHref)}>
+            <ChevronLeft />
+          </button>
+        )}
+        {!hidden && p.nextHref && (
+          <button className="step next" aria-label="Xem ảnh tiếp theo" onClick={() => go(p.nextHref)}>
+            <ChevronRight />
+          </button>
+        )}
+      </div>
+      {!immersive && (
+        <>
+          <div className="strip" ref={strip}>
+            {p.strip.map((item) => (
+              <button
+                key={item.id}
+                aria-current={item.id === p.id || undefined}
+                aria-label={
+                  "Xem ảnh " + (p.position + p.strip.indexOf(item) - p.strip.findIndex((i) => i.id === p.id))
+                }
+                onClick={() => go(item.href)}
+              >
+                <Picture id={item.id} />
+              </button>
+            ))}
+          </div>
+          <aside>
+            <div className="details">
+              <small>
+                {p.uploaderName}
+                {p.takenOn && " · " + longDate(p.takenOn)}
+              </small>
+              <h1>{saved.title || saved.caption || "Ảnh kỷ niệm"}</h1>
+              {saved.title && saved.caption && <p>{saved.caption}</p>}
+              {(p.placeTitle || p.milestoneTitle) && (
+                <small className="inline">
+                  <MapPin size={16} />
+                  {[p.placeTitle, p.milestoneTitle].filter(Boolean).join(" · ")}
+                </small>
+              )}
+              <div className="row">
+                {!wide && (
+                  <button onClick={() => setPanel("comments")}>
+                    <MessageCircle size={20} />
+                    Bình luận
+                  </button>
+                )}
+                {p.canEdit && (
+                  <button
+                    onClick={() => {
+                      setDraft(saved);
+                      setError("");
+                      setPanel("edit");
+                    }}
+                  >
+                    <PencilLine size={18} />
+                    Sửa thông tin
+                  </button>
+                )}
+              </div>
+            </div>
+            {wide && (
+              <>
+                <h2>Bình luận</h2>
+                <Comments photo={p} />
+              </>
+            )}
+          </aside>
+        </>
+      )}
+      {panel === "comments" && !wide && (
+        <Sheet title="Bình luận" close={() => setPanel("")}>
+          <Comments photo={p} />
+        </Sheet>
+      )}
+      {panel === "edit" && p.canEdit && (
+        <Sheet title="Sửa thông tin" close={() => !saving && setPanel("")}>
+          <form onSubmit={save}>
+            <label className="field">
+              Tên ảnh
+              <input
+                maxLength={150}
+                value={draft.title}
+                onChange={(e) => setDraft({ ...draft, title: e.target.value })}
+              />
+            </label>
+            <label className="field">
+              Lời kể
+              <textarea
+                maxLength={2000}
+                value={draft.caption}
+                onChange={(e) => setDraft({ ...draft, caption: e.target.value })}
+              />
+            </label>
+            {error && <p role="alert">{error}</p>}
+            <button disabled={saving} className="primary">
+              {saving ? "Đang lưu…" : "Lưu"}
+            </button>
+            <button disabled={saving} type="button" className="secondary" onClick={() => setPanel("")}>
+              Hủy
+            </button>
+          </form>
+        </Sheet>
+      )}
     </div>
-    {editing?<form onSubmit={save}>
-      <label className="field">Tên ảnh<input value={title} maxLength={150} onChange={e=>setTitle(e.target.value)}/></label>
-      <label className="field">Câu chuyện của ảnh<textarea value={caption} maxLength={2000} onChange={e=>setCaption(e.target.value)}/></label>
-      <button className="primary" disabled={saving}>{saving?"Đang lưu…":"Lưu thông tin"}</button>
-      <button type="button" className="secondary" onClick={()=>setEditing(false)}>Hủy</button>
-    </form>:<section>
-      <h1>{title||"Ảnh kỷ niệm"}</h1>
-      {caption&&<p style={{whiteSpace:"pre-wrap"}}>{caption}</p>}
-      {canEdit&&<button className="secondary" onClick={()=>setEditing(true)}>Sửa thông tin ảnh</button>}
-    </section>}
-    <div className={styles.meta}>
-      <span>Đăng bởi {uploaderName}</span>
-      {takenOn&&<span>📅 {takenOn}</span>}
-      {placeTitle&&<span>📍 {placeTitle}</span>}
-      {milestoneTitle&&<span>🌱 {milestoneTitle}</span>}
-    </div>
-    <section style={{marginTop:28}}>
-      <h2>Bình luận ({comments.length})</h2>
-      {loading?<p>Đang tải bình luận…</p>:comments.length===0?<p>Chưa có lời nhắn nào cho bức ảnh này.</p>:null}
-      {comments.map(comment=><article key={comment.id} style={{borderBottom:"1px solid #ddd",padding:"12px 0"}}>
-        <strong>{comment.author_name}</strong> <small>{new Date(comment.created_at).toLocaleString("vi-VN")}</small>
-        <p style={{whiteSpace:"pre-wrap"}}>{comment.body}</p>
-        {(admin||userId===comment.author_id)&&<button type="button" className="secondary" onClick={()=>void remove(comment.id)}>Xóa bình luận</button>}
-      </article>)}
-      {canComment?<form onSubmit={post} style={{marginTop:16}}>
-        <label className="field">Viết bình luận cho ảnh này<textarea required maxLength={2000} value={body} onChange={e=>setBody(e.target.value)} placeholder="Chia sẻ một kỷ niệm…"/></label>
-        <button className="primary" disabled={posting||!body.trim()}>{posting?"Đang gửi…":"Gửi bình luận"}</button>
-      </form>:<p>Đăng nhập bằng tài khoản Google đã được duyệt để bình luận.</p>}
-      {error&&<p role="alert">{error}</p>}
-    </section>
-  </div>;
+  );
 }

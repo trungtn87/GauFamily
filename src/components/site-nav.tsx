@@ -1,193 +1,91 @@
-import Link from "@/components/link";
-import { useLocation, useNavigate } from "react-router-dom";
-import { useState } from "react";
-import { GauLogoMark } from "@/components/gau-mascot";
+import { useLocation } from "react-router-dom";
+import { CircleUserRound, House, Images, Map as MapIcon, Milestone, Plus, Search } from "lucide-react";
+import { GauLogoMark } from "./gau-mascot";
+import Link from "./link";
 
-const DESKTOP_NAV = [
-  { href: "/", label: "Trang chủ" },
-  { href: "/album", label: "Album" },
-  { href: "/ban-do", label: "Bản đồ" },
-  { href: "/dong-thoi-gian", label: "Dòng thời gian" },
-  { href: "/dong-gop", label: "Cùng góp kỷ niệm" },
+const links = [
+  ["/", "Nhà mình", House],
+  ["/album", "Album", Images],
+  ["/dong-gop", "Thêm ảnh", Plus],
+  ["/ban-do", "Bản đồ", MapIcon],
+  ["/dong-thoi-gian", "Dấu mốc", Milestone],
 ] as const;
 
 export function SiteNav() {
-  const { pathname } = useLocation();
-  const navigate = useNavigate();
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
-
-  const isActive = (href: string) => {
-    if (href === "/") return pathname === "/";
-    return pathname === href || pathname.startsWith(href + "/");
-  };
-
-  function handleSearchSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    const q = searchQuery.trim();
-    setSearchOpen(false);
-    if (q) {
-      navigate(`/album?q=${encodeURIComponent(q)}`);
-    } else {
-      navigate("/album");
-    }
+  const { pathname: path } = useLocation();
+  const target = path.startsWith("/album/") ? "/dong-gop?album=" + path.slice(7) : "/dong-gop";
+  const section = path.startsWith("/ky-niem/dia-diem/")
+    ? "/ban-do"
+    : path.startsWith("/ky-niem/")
+      ? "/dong-thoi-gian"
+      : path.startsWith("/album/")
+        ? "/album"
+        : path;
+  const heading = links.find(([href]) => href === path)?.[1];
+  const account = (
+    <Link className="icon" href="/tai-khoan" aria-label="Tài khoản">
+      <CircleUserRound size={25} />
+    </Link>
+  );
+  const search = (
+    <Link className="icon" href="/album" state={{ internal: true, search: true }} aria-label="Tìm album">
+      <Search size={23} />
+    </Link>
+  );
+  const brand = (
+    <Link className="brand" href="/">
+      <GauLogoMark size={42} />
+      <span>
+        Gia đình <b>Gấu</b>
+      </span>
+    </Link>
+  );
+  function menu(mobile: boolean) {
+    return links.map(([href, label, Icon]) =>
+      href === "/dong-gop" && !mobile ? null : (
+        <Link
+          key={href}
+          href={href === "/dong-gop" ? target : href}
+          aria-current={section === href ? "page" : undefined}
+        >
+          {mobile && (
+            <span>
+              <Icon size={21} />
+            </span>
+          )}
+          {label}
+        </Link>
+      ),
+    );
   }
-
   return (
     <>
-      <header className="site-header">
-        <div className="site-header-inner">
-          <Link className="brand" href="/" aria-label="Gia đình Gấu — Trang chủ">
-            <GauLogoMark size={48} className="brand-logo" />
-            <span className="brand-copy">
-              <span className="brand-title">
-                Gia đình <em>Gấu</em>
-              </span>
-              <small>Album • Chuyến đi • Kỷ niệm</small>
-            </span>
+      <header className="desktop-head">
+        <div className="wrap">
+          {brand}
+          <nav aria-label="Điều hướng chính">{menu(false)}</nav>
+          {search}
+          <Link className="primary" href={target}>
+            <Plus size={20} /> Thêm ảnh
           </Link>
-
-          <nav className="site-links" aria-label="Điều hướng chính">
-            {DESKTOP_NAV.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={isActive(item.href) ? "site-link active" : "site-link"}
-              >
-                {item.label}
-              </Link>
-            ))}
-          </nav>
-
-          <div className="header-actions">
-            <button
-              type="button"
-              className={searchOpen ? "icon-btn active" : "icon-btn"}
-              aria-label="Tìm kiếm album và kỷ niệm"
-              aria-expanded={searchOpen}
-              onClick={() => setSearchOpen((prev) => !prev)}
-            >
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <circle cx="11" cy="11" r="8" />
-                <path d="m21 21-4.3-4.3" />
-              </svg>
-            </button>
-
-            <Link
-              href="/tai-khoan"
-              className="icon-btn mobile-only"
-              aria-label="Tài khoản gia đình"
-            >
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <circle cx="12" cy="8" r="4" />
-                <path d="M5 20a7 7 0 0 1 14 0" />
-              </svg>
-            </Link>
-
-            <Link className="account-link desktop-only" href="/tai-khoan">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <circle cx="12" cy="8" r="4" />
-                <path d="M5 20a7 7 0 0 1 14 0" />
-              </svg>
-              <span>Tài khoản</span>
-            </Link>
-          </div>
+          {account}
         </div>
-
-        {searchOpen && (
-          <div className="search-drawer">
-            <form className="search-pill-form" onSubmit={handleSearchSubmit}>
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="search-pill-icon">
-                <circle cx="11" cy="11" r="8" />
-                <path d="m21 21-4.3-4.3" />
-              </svg>
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Tìm album, chuyến đi, kỷ niệm của Gấu..."
-                aria-label="Tìm album, chuyến đi, kỷ niệm của Gấu"
-                autoFocus
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  className="search-clear-btn"
-                  onClick={() => setSearchQuery("")}
-                  aria-label="Xóa từ khóa"
-                >
-                  ✕
-                </button>
-              )}
-              <button type="submit" className="search-submit-pill">
-                Tìm
-              </button>
-            </form>
-          </div>
-        )}
       </header>
-
-      <nav className="mobile-nav" aria-label="Điều hướng di động">
-        <Link
-          href="/"
-          className={isActive("/") ? "mobile-nav-item active" : "mobile-nav-item"}
-        >
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M3 10.5 12 3l9 7.5" />
-            <path d="M5 9.5V19a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9.5" />
-          </svg>
-          <span>Trang chủ</span>
-        </Link>
-
-        <Link
-          href="/album"
-          className={isActive("/album") ? "mobile-nav-item active" : "mobile-nav-item"}
-        >
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <rect x="3" y="4" width="18" height="16" rx="3" />
-            <circle cx="8.5" cy="9.5" r="1.5" />
-            <path d="m21 15-4.5-4.5L7 20" />
-          </svg>
-          <span>Album</span>
-        </Link>
-
-        <Link
-          href="/ban-do"
-          className={isActive("/ban-do") ? "mobile-nav-item active" : "mobile-nav-item"}
-        >
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21" />
-            <line x1="9" y1="3" x2="9" y2="18" />
-            <line x1="15" y1="6" x2="15" y2="21" />
-          </svg>
-          <span>Bản đồ</span>
-        </Link>
-
-        <Link
-          href="/dong-thoi-gian"
-          className={isActive("/dong-thoi-gian") ? "mobile-nav-item active" : "mobile-nav-item"}
-        >
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="9" />
-            <polyline points="12 7 12 12 15.5 14" />
-          </svg>
-          <span>Thời gian</span>
-        </Link>
-
-        <Link
-          href="/tai-khoan"
-          className={
-            isActive("/tai-khoan") || isActive("/dang-nhap") || isActive("/dong-gop")
-              ? "mobile-nav-item active"
-              : "mobile-nav-item"
-          }
-        >
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <circle cx="12" cy="8" r="4" />
-            <path d="M5 20a7 7 0 0 1 14 0" />
-          </svg>
-          <span>Tài khoản</span>
-        </Link>
+      {heading && (
+        <header className="phone-head wrap">
+          {path === "/" ? (
+            <>
+              {brand}
+              {search}
+            </>
+          ) : (
+            <h1>{heading}</h1>
+          )}
+          {account}
+        </header>
+      )}
+      <nav className="bottom" aria-label="Điều hướng di động">
+        {menu(true)}
       </nav>
     </>
   );

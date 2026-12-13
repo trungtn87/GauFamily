@@ -11,6 +11,7 @@ export async function GET(request: Request) {
   if (!isGoogleAuthConfigured()) {
     const url = new URL("/dang-nhap", googleOAuthOrigin(new URL(request.url).origin));
     url.searchParams.set("error", "not_configured");
+    url.searchParams.set("returnTo",safeReturnTo(new URL(request.url).searchParams.get("returnTo")));
     return redirect(url);
   }
 
