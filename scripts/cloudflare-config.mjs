@@ -38,11 +38,7 @@ const config = {
   ...(benchmark
     ? { observability: { enabled: true, logs: { enabled: true, invocation_logs: true, head_sampling_rate: 1 } } }
     : { triggers: { crons: ["*/15 * * * *"] } }),
-  ...(production ? {
-    routes: [
-      { pattern: "gaufamily.io.vn", custom_domain: true },
-    ],
-  } : {}),
+  // Both hostnames already route to Workers. Leave DNS and route bindings managed in Cloudflare.
 };
 writeFileSync(new URL(benchmark ? "../wrangler.benchmark.json" : "../wrangler.deployment.json", import.meta.url), JSON.stringify(config, null, 2) + "\n");
 if (production) {
@@ -52,7 +48,6 @@ if (production) {
     compatibility_date: local.compatibility_date,
     workers_dev: false,
     preview_urls: false,
-    routes: [{ pattern: "www.gaufamily.io.vn", custom_domain: true }],
   };
   writeFileSync(new URL("../wrangler.www.json", import.meta.url), JSON.stringify(redirect, null, 2) + "\n");
 }

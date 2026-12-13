@@ -8,6 +8,8 @@ Mỗi lần cập nhật main, GitHub Actions chạy CI rồi phát hành lên h
 - Workflow luôn dùng chế độ production, URL chính thức, cho phép ghi theo quyền ứng dụng và tắt workers.dev. Không cần cấu hình thêm biến ở GitHub Environment production. Cấu hình benchmark chỉ dùng trên tài nguyên riêng.
 - Giữ nguyên Workers secrets GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, USER_SESSION_SECRET, ADMIN_PASSWORD và ADMIN_SESSION_SECRET. Callback Google là https://gaufamily.io.vn/api/auth/google/callback. Worker www chuyển hướng HTTPS về tên miền chính và giữ đường dẫn, truy vấn.
 
+Tên miền chính và www đã được định tuyến tại Cloudflare. Giữ nguyên DNS và các liên kết Worker đó khi phát hành. Khai báo lại custom_domain trong Wrangler có thể gây lỗi 100117 dù bản mới đã chạy.
+
 ## Khi cần nâng cấp D1
 
 Deploy tự động không áp migration. Nếu kiểm tra D1 thất bại, kiểm tra quyền token và danh sách migration trên đúng DB. Với bản UI mới cần 0003_audience và 0004_thumbnails sau 0001 và 0002.
